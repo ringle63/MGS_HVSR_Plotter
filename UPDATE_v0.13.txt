@@ -1,0 +1,11 @@
+MGS HVSR Plotter v0.13 — update from v0.12
+
+Stop the running application. Replace app.py and plots.py in the existing project, keeping the remaining v0.11+ modules, data, rasters and requirements. Restart app.py and hard refresh the browser (Ctrl+F5). No new dependencies.
+
+The Current cross-section review / Export full database panel now lists every station included in the cross-section selection after the same quality filters as the plot. Includes unchanged database picks and stations without spectra or interpreted frequencies (missing information remains blank). Rows follow the general transect order or geographic order along the drawn section. Changing a peak updates its existing row; inspecting an unselected station does not add it to the review. The Excel export remains the complete original table with all previously implemented additional fields, regardless of selection. The calibration workspace remains independent of the transect selection.
+
+Active live-calibration H/V traces are magenta (#a32487), and all other traces remain blue. The regression curve uses the same magenta color. Active means included in a valid live well fit, not simply associated with a reported well or checked in custom-equation mode. In custom mode or if there is no valid live fit, all H/V traces are blue. Interpreted bedrock remains red, and raster and well references retain their previous colors. Grouped WebGL traces and sample-level click data are retained; at most two H/V trace groups are used.
+
+Project JSON schema remains unchanged. v0.12 and v0.11 horizon visibility settings are preserved, including when off. New saved projects identify version 0.13.
+
+Tests: Python compilation, callback signature counts, review membership/order under manual and geographic selections and hide filter, empty selection, changed peak, 65-row Excel export frame, calibration table count, and 12 cross-section combinations (3 vertical modes, 2 alignments, live/custom) using the real three example spectra. Live Dash/Waitress and visual browser interactions not tested because these packages are not installed in the test environment.

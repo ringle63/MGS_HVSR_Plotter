@@ -1,0 +1,34 @@
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# PyCharm configuration
+.idea/
+
+# Large DEM raster and associated files
+data/rasters/Montcalm_DEM_ft_10m.tif*
+
+# Credentials and secrets
+.env
+.env.*
+credentials.json
+
+# Temporary files
+*.tmp
+*.bak
+*.log
+.DS_Store
+Thumbs.db
+
+# Testing and build files
+.pytest_cache/
+build/
+dist/
+*.egg-info/

@@ -1,0 +1,13 @@
+MGS HVSR Plotter v0.11 — update from v0.10
+
+Stop the application. Copy app.py, plots.py, hvsr_data.py, station_metrics.py and requirements.txt into the existing project. Keep spatial.py and your data folder. In the PyCharm terminal, run:
+    python -m pip install -r requirements.txt
+Run app.py and visit http://127.0.0.1:8050/. Waitress replaces Flask's development server. This remains a local single-user application; do not expose it to the network as a multi-user service.
+
+Comparison: the database ERROR field is assumed to be the symmetric frequency uncertainty (Hz) for FIELD_FREQ only. A different selected frequency has unknown uncertainty. Bounds propagate frequency error through the current equation, not coefficient uncertainty or geological uncertainty. Nonpositive frequency bounds have no finite converted value. Well elevation remains approximate (HVSR station DEM minus reported well depth). New comparison percentages use calculated depth as denominator; positive means the reference is deeper. Previous export fields are preserved with their original conventions.
+
+The interpreted horizon is independently toggleable and only drawn for a geographic transect with true distance, in elevation/depth mode. DEM and draft raster station bars only appear in equal spacing when references are enabled. Reported well controls remain available in both spacing modes. The fit graph is log-log, with regression and R² still in depth space.
+
+Older project JSON files remain compatible. The horizon checkbox is persisted in the existing flags field. No data is included in this update.
+
+Verification: compiled Python files, actual example spectra, 65-row export and source-column equality, missing/alternate error handling, bound calculations, six cross-section visibility cases, both log axes and R² annotation. Dash and Waitress are not installed in the test environment, so live WSGI launch and end-to-end callbacks are not verified.

@@ -1,0 +1,227 @@
+"""Plotly views; future log layers can share distance/elevation coordinates."""
+import numpy as np
+import plotly.graph_objects as go
+from hvsr_data import candidates, eligible_quality
+
+def base(fig,**kw):
+    fig.update_layout(template='plotly_white',margin=dict(l=58,r=18,t=16,b=62),**kw)
+    return fig
+
+def station_map(db,curves,section,start,end):
+    fig=go.Figure()
+    selected=set(section.index)
+    fig.add_trace(go.Scatter(x=db.x/1000,y=db.y/1000,mode='markers',customdata=db.FIELDID,text=db.FIELDID,hovertemplate='%{text}<extra></extra>',marker=dict(size=9,color=['#227d99' if i in curves else '#b6bec6' for i in db.index]),name='Stations (blue = loaded)'))
+    if not section.empty:
+        fig.add_trace(go.Scatter(x=section.x/1000,y=section.y/1000,mode='markers',customdata=section.FIELDID,text=section.FIELDID,hovertemplate='%{text}<extra></extra>',marker=dict(size=14,symbol='circle-open',color='#d17d32'),name='Corridor'))
+    if start in db.index and end in db.index:
+        rows=db.loc[[start,end]];fig.add_trace(go.Scatter(x=rows.x/1000,y=rows.y/1000,mode='lines',line=dict(color='#c65043'),name='Transect',hoverinfo='skip'))
+    fig.update_yaxes(scaleanchor='x',scaleratio=1,title='Local northing (km)');fig.update_xaxes(title='Local easting (km)')
+    return base(fig,height=305,showlegend=True,legend=dict(orientation='h'))
+
+def spectral_mask(arr,fmin=None,fmax=None):
+    """Full usable recorded frequency range unless explicit bounds are supplied."""
+    f,h=arr[:,:2].T
+    keep=np.isfinite(f)&np.isfinite(h)&(f>0)&(h>0)
+    if fmin is not None:keep&=f>=fmin
+    if fmax is not None:keep&=f<=fmax
+    return keep
+
+def spectrum(db,curves,i,picks,a,b,fmin,fmax,show_detected=False,show_guides=True):
+    fig=go.Figure()
+    if i not in curves:
+        fig.add_annotation(text='No matched spectrum loaded',showarrow=False);return base(fig,height=305)
+    r=db.loc[i]; arr=curves[i]; f,h,sd=arr[:,:3].T
+    keep=spectral_mask(arr,fmin,fmax); f,h,sd=f[keep],h[keep],sd[keep]
+    if not len(f):
+        fig.add_annotation(text='No spectral samples in the selected frequency band',showarrow=False);return base(fig,height=305)
+    fmin,fmax=float(f[0]),float(f[-1])
+    fig.add_trace(go.Scatter(x=f,y=np.maximum(h-sd,0),line=dict(width=0),hoverinfo='skip',showlegend=False))
+    fig.add_trace(go.Scatter(x=f,y=h+sd,line=dict(width=0),fill='tonexty',fillcolor='rgba(39,118,165,.14)',hoverinfo='skip',name='± SD'))
+    fig.add_trace(go.Scatter(x=f,y=arr[keep,15],line=dict(color='#91a7ae',dash='dot'),name='NS/Z'))
+    fig.add_trace(go.Scatter(x=f,y=arr[keep,17],line=dict(color='#ad9e8c',dash='dot'),name='EW/Z'))
+    fig.add_trace(go.Scatter(x=f,y=h,line=dict(color='#2677ab',width=2),name='Mean H/V',customdata=[[i,float(v),'pick'] for v in f]))
+    ps=candidates(arr[keep],fmin,fmax)
+    if show_detected and ps: fig.add_trace(go.Scatter(x=[p[0] for p in ps],y=[p[1] for p in ps],mode='markers',marker=dict(size=8,symbol='circle-open',color='#2677ab'),customdata=[[i,p[0],'pick'] for p in ps],name='Detected peaks'))
+    d=r.ELEVATION-r.BedrockRaster_PredictedFt
+    if show_guides:
+        for value,color,label in [((d/a)**(1/b) if d>0 else np.nan,'#bc8b36','Draft raster depth → calculated Hz'),((r.DEPTH2BDRK/a)**(1/b) if r.DEPTH2BDRK>0 else np.nan,'#347e59','Well depth → calculated Hz')]:
+            if np.isfinite(value) and fmin<=value<=fmax: fig.add_trace(go.Scatter(x=[value,value],y=[0,max(float(np.nanmax(h+sd)),1)],mode='lines',name=label,line=dict(color=color,dash='dash',width=1.4),hovertemplate=label+' %{x:.4f} Hz<extra></extra>'))
+    for value,color,label,symbol in [(r.FIELD_FREQ,'#65717a','Database peak','circle-open'),(picks.get(i,np.nan),'#bd453c','Interpreted peak','diamond')]:
+        if np.isfinite(value) and fmin<=value<=fmax and not (label=='Database peak' and np.isclose(value,picks.get(i,np.nan),atol=.00001,rtol=0)):
+            amp=np.interp(value,f,h);fig.add_trace(go.Scatter(x=[value],y=[amp],mode='markers',name=label,marker=dict(color=color,symbol=symbol,size=11),customdata=[[i,float(value),'pick']],hovertemplate=label+' %{x:.4f} Hz<extra></extra>'))
+    fig.update_xaxes(type='log',range=np.log10([fmin,fmax]),title='Frequency (Hz)');fig.update_yaxes(title='H/V amplitude',rangemode='tozero')
+    return base(fig,height=305,legend=dict(orientation='h',y=-.23,font=dict(size=10)),clickmode='event')
+
+CALIBRATION_TRACE_COLOR = "#a32487"
+
+def visible_section(section, hide=False):
+    """Station rows included by cross-section quality filters, in display order."""
+    if section.empty:return section.copy()
+    section=section[~section.DATA_QUALITY.astype(str).str.strip().str.lower().str.startswith("bad")]
+    if hide:section=section[section.DATA_QUALITY.map(eligible_quality)]
+    return section.copy()
+
+def validate_y_limits(mode, y_min=None, y_max=None):
+    """Limits are entered in physical axis units, not log coordinates."""
+    for value in (y_min, y_max):
+        if value is not None:
+            if not isinstance(value, (int, float)) or not np.isfinite(value):
+                raise ValueError('Y-axis limits must be finite numbers or blank (Auto).')
+            if mode == 'frequency' and value <= 0:
+                raise ValueError('Frequency-axis limits must be greater than zero (Hz).')
+    if y_min is not None and y_max is not None and y_min >= y_max:
+        raise ValueError('Y min must be less than Y max, even in reversed depth mode.')
+
+
+def apply_y_limits(fig, mode, values, y_min=None, y_max=None):
+    validate_y_limits(mode, y_min, y_max)
+    if mode == 'frequency':
+        convert = np.log10
+        default_lo, default_hi = -1., 2.
+        min_pad = .015
+    else:
+        convert = float
+        default_lo, default_hi = 0., 1000.
+        min_pad = 2.
+    if values:
+        lo = convert(min(float(v.min()) for v in values))
+        hi = convert(max(float(v.max()) for v in values))
+        pad = max((hi-lo)*.025, min_pad)
+        auto_lo, auto_hi = lo-pad, hi+pad
+    else:
+        auto_lo, auto_hi = default_lo, default_hi
+        pad = max((auto_hi-auto_lo)*.025, min_pad)
+        if y_min is None and y_max is None:
+            return
+    lo = auto_lo if y_min is None else convert(y_min)
+    hi = auto_hi if y_max is None else convert(y_max)
+    # A one-sided limit may lie outside the displayed data. Keep a small,
+    # valid range in that case rather than silently reversing the axis.
+    if lo >= hi:
+        if y_min is None: lo = hi-pad
+        elif y_max is None: hi = lo+pad
+    bounds = [float(lo), float(hi)]
+    fig.update_yaxes(range=bounds[::-1] if mode=='depth' else bounds, autorange=False)
+
+
+def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacing='distance',profile=None,show_candidates=False,continuous=False,labels=False,distance_units='mi',reference_width=.30,show_horizon=True,alignment="peak",active_calibration=None,y_min=None,y_max=None):
+    """Grouped traces reduce Plotly rendering overhead; all spectral samples remain pickable."""
+    validate_y_limits(mode,y_min,y_max)
+    fig=go.Figure();section=visible_section(section,hide);picks=picks or {};active_calibration=set(active_calibration or [])
+    if section.empty:
+        fig.add_annotation(text='Draw a section or select stations in general transect mode.',showarrow=False)
+        if mode=='frequency':fig.update_yaxes(type='log',title='Frequency (Hz)')
+        elif mode=='depth':fig.update_yaxes(title='Calculated depth below station (ft)',autorange='reversed')
+        else:fig.update_yaxes(title='Calculated elevation (ft)')
+        apply_y_limits(fig,mode,[],y_min,y_max)
+        return base(fig,height=505)
+    equal=not continuous or spacing=='equal';factor=3280.839895 if distance_units=='ft' else 0.6213711922
+    section['plot_x']=np.arange(len(section),dtype=float) if equal else section.distance_km*factor
+    if not equal:section=section.sort_values('plot_x',kind='stable')
+    distinct=np.unique(section.plot_x[np.isfinite(section.plot_x)]);gaps=np.diff(distinct);gaps=gaps[gaps>1e-6]
+    typical_gap=float(np.median(gaps)) if len(gaps) else (1. if equal else factor)
+    scale=width*typical_gap;bar=reference_width*typical_gap
+    def z(f,r):return f if mode=='frequency' else a*f**b if mode=='depth' else r.ELEVATION-a*f**b
+    def reference(depth,r):return (depth/a)**(1/b) if mode=='frequency' and depth>0 else depth if mode=='depth' else r.ELEVATION-depth if mode=='elevation' else np.nan
+    def line_trace(x,y,name,color,dash='solid',**kw):
+        fig.add_trace(go.Scatter(x=x,y=y,mode='lines',name=name,line=dict(color=color,width=2.4,dash=dash),**kw))
+    prof=profile if continuous and not equal else None
+    if refs and prof:
+        x=np.asarray(prof['distance_km'])*factor;dem=prof.get('surface');bed=prof.get('bedrock');drift=prof.get('drift')
+        if mode=='elevation':
+            if dem is not None:line_trace(x,dem,'DEM raster profile','#347e59')
+            if bed is not None:line_trace(x,bed,'Draft bedrock raster profile','#c18a36','dash')
+        else:
+            d=dem-bed if dem is not None and bed is not None else drift
+            if d is not None:
+                d=np.where(d>0,d,np.nan);line_trace(x,d if mode=='depth' else (d/a)**(1/b),'Draft raster depth' if mode=='depth' else 'Draft raster depth → calculated Hz','#c18a36','dash')
+            if mode=='depth' and dem is not None:line_trace(x,np.where(np.isfinite(dem),0,np.nan),'Ground surface (zero depth)','#347e59')
+    horizon_enabled=continuous and not equal and show_horizon and mode in ('elevation','depth')
+    horizon=[];ties_x=[];ties_y=[]
+    # Each group is one trace, with None separators preventing connections between stations.
+    bx=[];by=[];trace_groups={False:([],[],[],[]),True:([],[],[],[])};bars={};markers={}
+    def markerbar(s,y,name,color,dash,i,depth,f,h,anchor=1):
+        if not np.isfinite(y):return
+        left=s-bar;right=s+bar
+        # Always include the trace's horizontal deflection at the reference depth, when in band.
+        if depth>0 and len(f):
+            rf=(depth/a)**(1/b)
+            if f[0]<=rf<=f[-1]:
+                hit=s+scale*(float(np.interp(rf,f,h))-anchor);pad=.025*typical_gap
+                left=min(left,hit-pad);right=max(right,hit+pad)
+        g=bars.setdefault((name,color,dash),([],[],[]));g[0].extend([left,right,None]);g[1].extend([y,y,None]);g[2].extend([i,i,None])
+    def peak(i,freq,x,y,name,color,symbol,size):
+        g=markers.setdefault((name,color,symbol,size),([],[],[]));g[0].append(x);g[1].append(y);g[2].append([i,float(freq),'pick'])
+    for i,r in section.iterrows():
+        s=float(r.plot_x);arr=curves.get(i);f=np.array([]);h=np.array([]);anchor=1.;contact=None
+        selected=picks.get(i,r.FIELD_FREQ)
+        if arr is not None:
+            band=arr[spectral_mask(arr,fmin,fmax)];f,h=band[:,:2].T
+            if len(f):
+                # Insert exact selected/database frequencies into the plotted polyline.
+                # This avoids a small mismatch from nonlinear depth conversion between bins.
+                additions=[q for q in (selected,r.FIELD_FREQ) if np.isfinite(q) and f[0]<=q<=f[-1]]
+                if additions:
+                    ff=np.unique(np.r_[f,additions]);h=np.interp(ff,f,h);f=ff
+                valid_pick=np.isfinite(selected) and f[0]<=selected<=f[-1]
+                if alignment=='peak' and valid_pick:anchor=float(np.interp(selected,f,h))
+                y=z(f,r);x=s+scale*(h-anchor)
+                if np.isfinite(y).any():
+                    xx,yy,cd,amps=trace_groups[i in active_calibration]
+                    bx.extend([s,s,None]);by.extend([float(np.nanmin(y)),float(np.nanmax(y)),None]);xx.extend(x.tolist()+[None]);yy.extend(np.asarray(y).tolist()+[None]);cd.extend([[i,float(v),'pick'] for v in f]+[[None,None,None]]);amps.extend(h.tolist()+[None])
+                if show_candidates:
+                    for pf,ph,_ in candidates(band,float(f[0]),float(f[-1])):
+                        if valid_pick and np.isclose(pf,selected,rtol=0,atol=1e-9):continue
+                        peak(i,pf,s+scale*(ph-anchor),z(pf,r),'Detected peaks','#2677ab','circle-open',5)
+                if valid_pick and np.isfinite(z(selected,r)):
+                    xp=s+scale*(float(np.interp(selected,f,h))-anchor);yp=float(z(selected,r))
+                    contact=(s,yp,i,float(selected))
+                    if horizon_enabled and alignment!='peak' and not np.isclose(xp,s):
+                        ties_x.extend([s,xp,None]);ties_y.extend([yp,yp,None])
+                for freq,color,symbol,name in [(r.FIELD_FREQ,'#65717a','circle-open','Database peak'),(picks.get(i,np.nan),'#b9483b','diamond','Interpreted peak')]:
+                    if np.isfinite(freq) and f[0]<=freq<=f[-1] and not (name=='Database peak' and np.isclose(freq,picks.get(i,np.nan),rtol=0,atol=.00001)):
+                        active=valid_pick and np.isclose(freq,selected,rtol=0,atol=1e-9)
+                        if active and horizon_enabled:color='#c03e3a';symbol='circle' if name=='Database peak' else 'diamond';name+=' (selected)'
+                        peak(i,freq,s+scale*(np.interp(freq,f,h)-anchor),z(freq,r),name,color,symbol,9)
+        if horizon_enabled:horizon.append(contact)
+        if refs and equal:
+            if mode=='elevation':markerbar(s,r.ELEVATION,'DEM at station','#347e59','solid',i,0,f,h,anchor)
+            elif mode=='depth':markerbar(s,0,'Ground surface','#347e59','solid',i,0,f,h,anchor)
+            d=r.ELEVATION-r.BedrockRaster_PredictedFt
+            if d>0:markerbar(s,reference(d,r),'Draft bedrock at station' if mode!='frequency' else 'Draft raster depth → calculated Hz','#c18a36','dash',i,d,f,h,anchor)
+        if refs:
+            if r.DEPTH2BDRK>0:markerbar(s,reference(r.DEPTH2BDRK,r),'Well depth (elevation approximate)' if mode!='frequency' else 'Well depth → calculated Hz','#7555a4','dot',i,r.DEPTH2BDRK,f,h,anchor)
+    if bx:line_trace(bx,by,'Station baselines','#c9d4db',showlegend=False,hoverinfo='skip')
+    for is_calibration,(xx,yy,cd,amps) in trace_groups.items():
+        if xx:fig.add_trace(go.Scattergl(x=np.asarray(xx,dtype=float),y=np.asarray(yy,dtype=float),mode='lines',line=dict(color=CALIBRATION_TRACE_COLOR if is_calibration else '#2677ab',width=2.1 if is_calibration else 1.6),name='H/V — used in live calibration' if is_calibration else 'Mean H/V trace',customdata=cd,text=np.asarray(amps,dtype=float),hovertemplate='%{customdata[0]}<br>f=%{customdata[1]:.3f} Hz<br>H/V=%{text:.2f}<br>vertical=%{y:.1f}<extra></extra>',connectgaps=False))
+    for (name,color,dash),(xs,ys,ids) in bars.items():line_trace(xs,ys,name,color,dash,text=ids,hovertemplate='%{text}<br>'+name+'<br>%{y:.2f}<extra></extra>',connectgaps=False)
+    if horizon_enabled and any(p is not None for p in horizon):
+        # Retain a break at an included station without a valid displayed pick.
+        hx=[p[0] if p else None for p in horizon];hy=[p[1] if p else None for p in horizon]
+        if any(p is not None and q is not None for p,q in zip(horizon,horizon[1:])):
+            line_trace(hx,hy,'HVSR interpreted bedrock','#c03e3a',connectgaps=False,customdata=[[p[2],p[3]] if p else [None,None] for p in horizon],hovertemplate='%{customdata[0]}<br>Selected peak %{customdata[1]:.4f} Hz<br>Calculated %{y:.1f} ft<extra>HVSR interpretation</extra>')
+        if ties_x:line_trace(ties_x,ties_y,'Peak-to-station guide','#c03e3a','dot',showlegend=False,hoverinfo='skip',connectgaps=False)
+    for (name,color,symbol,size),(xs,ys,cs) in markers.items():fig.add_trace(go.Scatter(x=xs,y=ys,mode='markers',marker=dict(color=color,symbol=symbol,size=size),name=name,customdata=cs,hovertemplate='%{customdata[0]}<br>'+name+' %{customdata[1]:.3f} Hz<extra></extra>'))
+    title='Station order — equal spacing, not distance' if equal else f'Distance along drawn transect ({distance_units}) — trace deflection is amplitude'
+    # Numeric distance ticks are independent of the optional station labels.
+    if equal:fig.update_xaxes(showticklabels=False,title=title)
+    else:fig.update_xaxes(title=title,tickmode='auto',tickformat=',.0f' if distance_units=='ft' else '.2f')
+    if labels:
+        groups={}
+        for i,r in section.iterrows():groups.setdefault(float(r.plot_x),[]).append(i)
+        for x,ids in groups.items():
+            fig.add_annotation(x=x,y=0,xref='x',yref='paper',text='<br>'.join(ids),showarrow=False,textangle=-60,yshift=-49,yanchor='top',xanchor='right',font=dict(size=10,color='#435b6b'))
+    # Fit the actual visible plot values, including the full converted spectrum, rather than arbitrary frequency bounds or zero.
+    values=[]
+    for trace in fig.data:
+        if trace.y is None or trace.visible in (False,'legendonly'):continue
+        v=np.asarray(trace.y,dtype=float);v=v[np.isfinite(v)]
+        if mode=='frequency':v=v[v>0]
+        if v.size:values.append(v)
+    if mode=='frequency':fig.update_yaxes(type='log',title='Frequency (Hz)')
+    elif mode=='depth':fig.update_yaxes(title='Calculated depth below station (ft)',autorange='reversed')
+    else:fig.update_yaxes(title='Calculated elevation (ft)')
+    apply_y_limits(fig,mode,values,y_min,y_max)
+    fig=base(fig,height=565 if labels else 505,legend=dict(orientation='h',y=1.02,yanchor='bottom'),clickmode='event',uirevision=f'full-spectrum-{mode}-{equal}-{distance_units}-{len(section)}-{labels}-{alignment}-{y_min}-{y_max}',width=max(850,(85 if labels else 62)*len(section)) if equal else None)
+    fig.update_layout(margin=dict(l=58,r=18,t=68,b=160 if labels else 62))
+    return fig

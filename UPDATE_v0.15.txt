@@ -1,0 +1,6 @@
+MGS HVSR Plotter v0.15 — Full usable spectrum
+Requires v0.14. Replace app.py and plots.py only. No new dependencies or source data changes.
+
+Removed both hidden frequency limits (0.5–20 Hz). Station spectrum, cross section (all vertical modes), and detected peak choices now use the full valid recorded range per ASCII file. Nonpositive/nonfinite frequency or H/V placeholders remain excluded; no artificial connector or extrapolation to the DEM is added. Existing frequency-to-depth equations, peak anchoring, map tools, calibration, export, and project schema are unchanged. With low frequencies retained, depth/elevation axes can cover a much larger range; converted depths outside the calibration domain are exploratory extrapolations, not verified interfaces. Use Plotly zoom to focus on bedrock.
+
+Tests: Python compilation and callback argument counts passed. All three example Grilla spectra (2,044 valid samples each, 0.125–63.96875 Hz) were tested with the 65-record database. All 24 combinations of vertical mode, alignment, spacing and distance units retained all measured frequency bins, preserved depth conversion and peak alignment. Complete live Dash/Waitress interface not tested (Dash not installed in test environment).
