@@ -185,10 +185,45 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
                         peak(i,freq,s+scale*(np.interp(freq,f,h)-anchor),z(freq,r),name,color,symbol,9)
         if horizon_enabled:horizon.append(contact)
         if refs and equal:
-            if mode=='elevation':markerbar(s,r.ELEVATION,'DEM at station','#347e59','solid',i,0,f,h,anchor)
-            elif mode=='depth':markerbar(s,0,'Ground surface','#347e59','solid',i,0,f,h,anchor)
+            if mode=='elevation':
+                markerbar(s,r.ELEVATION,'DEM at station','#347e59','solid',i,0,f,h,anchor)
+            elif mode=='depth':
+                markerbar(s,0,'Ground surface','#347e59','solid',i,0,f,h,anchor)
+
             d=r.ELEVATION-r.BedrockRaster_PredictedFt
-            if d>0:markerbar(s,reference(d,r),'Draft bedrock at station' if mode!='frequency' else 'Draft raster depth → calculated Hz','#c18a36','dash',i,d,f,h,anchor)
+            if d>0:
+                markerbar(
+                    s,
+                    reference(d,r),
+                    'Draft bedrock at station' if mode!='frequency' else 'Draft raster depth → calculated Hz',
+                    '#c18a36',
+                    'dash',
+                    i,
+                    d,
+                    f,
+                    h,
+                    anchor,
+                )
+
+            # Under equal spacing, do not connect an interpreted horizon between stations,
+            # but still show the station-level calculated/interpreted bedrock as a flat
+            # reference bar when that overlay is enabled. This preserves the meaning of
+            # equal-spacing mode while making the calculated bedrock position easy to review.
+            if show_horizon and mode in ('elevation','depth') and np.isfinite(selected) and selected>0:
+                interpreted_depth=float(a*selected**b)
+                if interpreted_depth>0:
+                    markerbar(
+                        s,
+                        reference(interpreted_depth,r),
+                        'HVSR interpreted bedrock at station',
+                        '#c03e3a',
+                        'solid',
+                        i,
+                        interpreted_depth,
+                        f,
+                        h,
+                        anchor,
+                    )
         if refs:
             if r.DEPTH2BDRK>0:markerbar(s,reference(r.DEPTH2BDRK,r),'Well depth (elevation approximate)' if mode!='frequency' else 'Well depth → calculated Hz','#7555a4','dot',i,r.DEPTH2BDRK,f,h,anchor)
     if bx:line_trace(bx,by,'Station baselines','#c9d4db',showlegend=False,hoverinfo='skip')

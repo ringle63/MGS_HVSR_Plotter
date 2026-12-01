@@ -1,0 +1,12 @@
+MGS HVSR Plotter v0.18 — Station ordering
+
+Replace app.py in your existing v0.17 project. Restart and refresh the browser.
+
+- Default undrawn cross sections sort by Field ID segments: county, township, then remaining segments (case-insensitive alphabetical order).
+- Map point selections and the general station dropdown follow this default in the plotted cross section and review table. Select all starts in alphabetical order.
+- General transect — select / reorder stations has a Station order control. Choose Custom to use the selection list order; dragging or moving a station with arrow keys automatically switches to Custom. Switch to Alphabetical to reset the displayed order.
+- Drawn transects always follow projected distance along the line, independent of this control.
+- Station spectrum dropdown is alphabetical after both data import and saved project loading, regardless of the cross-section order.
+- New project JSON files save the order mode; legacy projects without an order mode preserve their existing sequence as Custom. No change to original workbook record order, calibration indices, export record order, or dependencies.
+
+Validation: compiled Python; tested actual 65-record workbook and three available example spectra, default and custom selection including empty and single-station sections, map payload, review order, transects in both directions, reorder callback, project restoration and callback arity. Live Dash browser interaction not tested in this environment.
