@@ -1,9 +1,0 @@
-MGS HVSR Plotter v0.12 — update from v0.11
-
-Stop the running app and replace app.py and plots.py in the existing project. Keep all other Python modules, requirements, and data folders from v0.11. Restart app.py and refresh the browser. No new dependencies.
-
-Trace alignment defaults to Selected peak-centered: x_plot = x_station + scale * (H/V - H/V_at_selected_peak). This is a display translation only; the station coordinates, calibration equation, elevations, and export values are unchanged. Database peak is the fallback selection. If a station has no valid displayed peak, its trace retains the H/V=1 baseline. Exact off-bin selected frequencies are inserted into the displayed polyline by interpolation. Station-centered mode retains the old baseline, with dotted guides connecting selected peaks to the geographically correct horizon when enabled. The horizon is available only for drawn true-distance sections in elevation or depth mode and breaks at included stations lacking a valid displayed pick. It does not extrapolate. Off-line stations are projected onto the transect as before.
-
-Distance ticks remain numeric even when station labels are visible. Labels are separate annotations aligned to geographic stations. The Y axis fits the plotted curves and references, with 2.5% padding (minimum 2 ft for depth/elevation). Full plotted spectral band is retained. The alignment setting is stored in JSON projects; older projects default to peak-centered alignment, and v0.11 horizon visibility is retained.
-
-Verification: Python compilation, actual three example Grilla spectra, 24 combinations of vertical axis, units, alignment and amplitude scale, exact peak/polyline and horizon agreement, missing picks, equal spacing, horizon disabled, tight ranges, callback input count and project-field declaration. Live Dash/Waitress and visual browser layout not verified here because Dash and Waitress are unavailable.

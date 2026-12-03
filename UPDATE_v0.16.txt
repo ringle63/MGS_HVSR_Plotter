@@ -1,7 +1,0 @@
-MGS HVSR Plotter v0.16 — Manual cross-section Y-axis limits
-
-Stop the application and replace app.py and plots.py in your existing v0.15 project. Do not overwrite your data folder. Restart and refresh the browser (Ctrl+F5). No new dependencies.
-
-Y min and Y max use the current vertical-axis units (ft for elevation/depth, Hz for frequency). Enter either or both, then press Enter or leave the input. Blank means automatic for that bound. Min must be less than max; frequency bounds must be positive. The depth axis remains reversed. Negative elevations are allowed. Values persist when changing vertical axis modes, so clear or revise them when switching units. Older project JSON files default to automatic bounds; new saves retain both inputs. Limits affect display only; all spectrum data and calculations remain intact.
-
-Tests: Python compilation, full-spectrum regression tests, actual sample spectra with manual/automatic/one-sided limits for all three modes, invalid bounds, empty sections, callback argument counts and project field/default inspection. Live Dash/Waitress interface not tested (dependencies unavailable in test environment).

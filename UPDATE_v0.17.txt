@@ -1,7 +1,0 @@
-MGS HVSR Plotter v0.17 — Scrollable and sortable cross-section review
-
-Replace app.py only in the existing v0.16 project. Restart the app and refresh the browser (Ctrl+F5). No new dependencies.
-
-The cross-section review now displays every selected station in a single vertically scrollable table (480 px tall) with fixed column headers. Click the sort arrow on any field header to sort; numeric fields are explicitly typed for numerical sorting, even when all values are blank. Sorting only changes the review display, not the cross-section order or full Excel export. The calibration workspace table retains its existing settings.
-
-Tests: Python compilation, configuration assertions, and review callback using the actual 65-record workbook (19 columns, missing values, selection order and pick update). Live Dash/browser scrolling and sorting not tested because Dash is not installed in the test environment.

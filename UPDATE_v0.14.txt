@@ -1,7 +1,0 @@
-MGS HVSR Plotter v0.14 — Map point selection
-Requires existing working v0.13 project. Replace app.py only. No new dependencies or data changes.
-
-Select points: click map markers to toggle inclusion in the general transect. Selected markers have an orange outline; calibration triangles retain green/purple fill and receive an orange ring when selected. New selections append in click order. Deselect all gives a clean starting point; Select all includes all database stations. Existing collapsible drag-and-drop list remains synchronized. Manual mode always uses equal spacing.
-Inspect points: click a marker to inspect the spectrum without changing selection. Drawing tools still snap to stations and retain corridor-based selection. Finishing a drawn transect switches to inspect mode. Clicking Select points while a transect is drawn clears the line and seeds the manual selection with the current corridor stations. Clear section retains the existing manual selection. The general selection and ordering are already saved in project JSON; the transient map tool mode is not saved. Full export remains unchanged.
-
-Tests: Python compilation, JavaScript syntax, simulated Leaflet/Dash map event tests (toggle, click order, rapid sequential toggles, delayed map payload, selection sync, calibration marker rings, inspect, drawing, transition, all/none), and spatial selection tests using the real 65-station workbook passed. Complete running Dash/Leaflet UI not tested (Dash and Waitress unavailable here).

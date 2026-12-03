@@ -1,7 +1,0 @@
-MGS HVSR Plotter v0.8 — compact layout / asset-loading repair
-
-Stop app.py in PyCharm, then copy app.py and plots.py into the existing v0.7 project (replace these two files only). Keep data/, rasters and all existing Python modules. No new dependencies. Restart app.py, open http://127.0.0.1:8050/ and use Ctrl+F5 once. Page title must read v0.8.
-
-The CSS and map/order scripts are now embedded in the Dash HTML template in app.py. The old assets directories are not used. Leaflet and online basemaps still need internet access. Source paths are in collapsed Data sources and Raster sources sections. No scientific or database changes were made.
-
-Checks: Python compilation, inline JS syntax, template placeholders, Chromium simulated layout and JS interactions, figure generation from 65 records and 3 spectra. Full Dash server callbacks and actual rasters not tested in this environment (Dash unavailable).
