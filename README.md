@@ -1,6 +1,6 @@
 # MGS HVSR Plotter
 
-A local Python application developed for the Michigan Geological Survey (MGS) to visualize horizontal-to-vertical spectral ratio (HVSR) measurements, interpret resonance frequencies, calibrate frequency-to-depth relationships using borehole controls, and evaluate the bedrock surface along cross sections.
+A local Python application developed for the Michigan Geological Survey (MGS) to visualize horizontal-to-vertical spectral ratio (HVSR) measurements, interpret resonance frequencies, calibrate frequency-to-depth relationships using borehole controls, evaluate the bedrock surface along cross sections, and compare HVSR profiles with borehole lithology logs.
 
 The application uses Dash, Plotly and Leaflet. Data processing takes place locally; the browser is the interface. Source workbooks, spectra and rasters are not modified. Internet access is needed for online map resources. ArcGIS Pro and an ArcGIS license are not required.
 
@@ -57,9 +57,14 @@ MGS_HVSR_Plotter/
 ├── plots.py
 ├── spatial.py
 ├── station_metrics.py
+├── boreholes.py
 ├── requirements.txt
 └── data/
     ├── HVSR_pts.xlsx
+    ├── BH_Loc.xls
+    ├── BH_Lith.xls
+    ├── Wellogic_Loc.xlsx    # optional
+    ├── Wellogic_Lith.xlsx   # optional; include aggregate lithology
     ├── ascii/
     │   └── *.asc
     └── rasters/
@@ -68,27 +73,41 @@ MGS_HVSR_Plotter/
         └── Montcalm_DT_V1_EBK.tif
 ```
 
-- **HVSR workbook:** Excel export of the HVSR station table, including unique Field IDs, coordinates, station elevations, peak frequencies, calibration well depths, quality designations and draft raster bedrock elevations. Retain the original database field names or supported aliases.
+- **HVSR workbook:** Excel export (`.xls` or `.xlsx`) of the HVSR station table, including unique Field IDs, coordinates, station elevations, peak frequencies, calibration well depths, quality designations and draft raster bedrock elevations. Retain the original database field names or supported aliases.
 - **ASCII spectra:** Grilla spectral exports (`.asc`), matched to Field ID using the file header and/or filename. Nested folders are supported. Duplicate Field IDs block import; duplicate or ambiguous spectrum matches require review.
+- **MGS borehole locations and lithology:** Complete ArcGIS Table To Excel exports (`.xls` or `.xlsx`), with field aliases or supported raw field names. The default paths are `data/BH_Loc.xls` and `data/BH_Lith.xls`. The location table must include Borehole ID, latitude, longitude and DEM elevation in feet; County, API Number, Wellogic ID and reported log elevation are used when available. The lithology table must include Borehole ID, interval top and bottom depths in feet, and `Lith_Agg` (alias `Aggregated Lithology Unit`). County and Formation are used when present. The app reads the approved classes as recorded; it does not recalculate aggregation or change source data.
+- **Wellogic borehole locations and lithology:** Optional second, independently loaded source. Default names are `Wellogic_Loc.xlsx` and `Wellogic_Lith.xlsx` in `data/`; either can instead be `.xls`. Location fields: `WELLID`, `LATITUDE`, `LONGITUDE`, `ELEVATION` (assumed feet, reported datum unverified), optional `COUNTY`. Lithology fields: `Well ID` / `WELLID`, `Depth: Bottom (ft)` / `DEPTH`, `Depth: Top (ft)` (preferred) or `Thickness of Stratum (ft)` / `THICKNESS`, and `Aggregated Lithology Unit` (or `Lith_Agg`, `Agg_Lith`, `AGG`). If top is missing, calculate bottom minus thickness. The enriched export uses the approved codes `CLAY`, `CLSA`, `DIAM`, `FSAN`, `GRAV`, `SAGR`, `SAND`, `TOPS`, `ORGA`, `UNK`, and `BDRK`, which are translated only to their shared legend labels. `BDRK` and known named bedrock classes become `Bedrock` for Wellogic only. Optional bedrock and glacial formation names are retained for hover details. The `CLASS` field is not an aggregate lithology field. Missing aggregate columns are reported and that source is not loaded; MGS remains usable. Copy the corrected `Wellogic_Lith_Actual.xlsx` to `data/Wellogic_Lith.xlsx` (replace the earlier incorrect export), or point the Wellogic lithology input directly at the corrected file. Clear both paths to disable either source. No raw lithology/modifier classification is performed.
 - **Rasters:** Optional local GeoTIFFs for DEM, draft bedrock elevation (BT), and drift thickness (DT). The large DEM is excluded from Git and must be copied locally if needed. Rasters must have valid horizontal coordinate reference systems and consistent vertical units/datums. Select the appropriate raster value units (feet or meters); cross-section elevations and depths are displayed in feet.
 
 ## Workflow
 
 ### 1. Load data and configure the map
 
-Expand **Data sources — workbook and Grilla spectra**, verify the input paths and click **Load / refresh data**. Check import counts and QA issues for missing or duplicate spectra. Expand **Raster sources — DEM / bedrock / drift thickness**, verify the paths and units, and click **Load rasters**. Use the map controls to select a basemap or raster overlay.
+All main workspaces are independently collapsible. Click a workspace or option-group heading to expand or collapse it. Collapsing retains selections, values and peak picks. Map and chart sizes are refreshed when a workspace reopens.
+
+Expand **Data sources — workbook and Grilla spectra**, verify the input paths and click **Load / refresh data**. Check import counts and QA issues for missing or duplicate spectra. Expand **Raster sources — DEM / bedrock / drift thickness**, verify the paths and units, and click **Load rasters**. Use the map controls to select a basemap or raster overlay. Map symbols: green triangle = live calibration, purple diamond = calibration station not used in the live fit, blue circle (gray if no spectrum) = other HVSR, brown square = MGS borehole log, teal cross = Wellogic borehole log. Toggle each borehole source independently in Map & transect options. The orange selection outline remains independent. In **Borehole sources**, confirm the four location and lithology paths (two per database). The full exports are read on the server only after a valid mapping area is defined; use **Load / refresh boreholes** after replacing either source.
+
+Click **Draw mapping area**, click at least three polygon vertices, then **Finish**. The map and cross-section selection are limited to the area, including its boundary. A self-intersecting or degenerate polygon is rejected. Drawing or clearing the area resets the transect/manual station selection (but not saved interpreted peaks). Use **Select all** to make a general section from all HVSR stations in the area, or draw a transect. The calibration workspace and full-database Excel export retain the full HVSR dataset, so changing the AOI does not silently change the fit.
 
 ### 2. Build a cross section
 
 - **Drawn transect:** Draw a polyline on the map using vertices or freehand drawing. Adjust the corridor half-width to select nearby stations. True-distance spacing projects stations onto the transect centerline, with distance shown in feet or miles.
 - **General transect:** Select stations from the map or station list without drawing a line. Stations are equally spaced, alphabetically ordered by Field ID by default, and can be reordered manually.
-- **Display:** Choose frequency, calculated depth or calculated elevation. Adjust trace amplitude, station labels, peak markers, reference overlays and Y-axis bounds. Use Plotly pan and zoom to inspect the section. Blank Y-axis bounds are automatic.
+- **Display:** The **Cross-section options** heading collapses all controls while leaving the plot visible. Inside it, independently collapsible controls are grouped into Calibration equation, Axes & spacing (including horizontal spacing and distance units), Trace & reference styling, and Layers & labels. Choose frequency, calculated depth or calculated elevation. Adjust trace amplitude, station labels, peak markers, reference overlays and Y-axis bounds. Use Plotly pan and zoom to inspect the section. The graph now uses a fixed-size responsive canvas; equal-spacing sections with more than 25 stations initially show approximately 25, and you can pan/zoom to the rest or reset the axes. All spectral samples remain in the figure. Blank Y-axis bounds are automatic.
+
+**Borehole lithology:** Select calculated elevation or depth. For geographic sections, draw a transect and choose True distance. Boreholes within the same corridor and AOI are independently projected onto the transect centerline using their own coordinates, even if no HVSR station lies in the corridor. In **Cross-section layers & labels**, check **Show MGS boreholes** and/or **Show Wellogic boreholes**, **Calibration wells only** (drawn sections; all uniquely linked reported well controls, not just active fit controls), **Calibration logs in equal spacing**, **Borehole ID labels**, and **Lithology legend** as desired; adjust stick width in pixels. The two independent map checkboxes display locations with linked lithology logs; they do not affect section visibility. Hover a stick for interval depths, thickness, lithology, formation, offset and elevation source. Lithology colors are assigned consistently across figures; unused classes are omitted from the legend. In equal spacing, the separate **Calibration logs in equal spacing** toggle places each uniquely linked calibration log 0.30 station spacings left of its selected HVSR station (including inactive calibration controls). Only logs within the AOI are shown, using their own elevations and actual interval depths. These horizontal offsets are schematic, not distances. Frequency mode does not display lithology sticks.
+
+Borehole interval elevations use the location DEM elevation first, then a sampled loaded DEM, then the reported log elevation (vertical datum unverified). Logs without any usable surface elevation are omitted from elevation sections but still available in depth mode. Load the appropriate DEM for best coverage. The MGS join checks Borehole ID and County, when available; Wellogic joins on WELLID. The two sources have separate join namespaces and do not overwrite each other. Both exclude ambiguous/unmatched links and invalid depth intervals; it preserves gaps and flags overlapping intervals rather than fabricating or adjusting geology. Calibration matching uses exact Borehole ID, API Number or Wellogic ID, not nearest-neighbor guessing. Among enabled cross-section sources, a uniquely linked MGS log takes precedence over an equivalent Wellogic match for calibration-only and paired sections. Hiding MGS allows a uniquely linked Wellogic log instead; this does not change the HVSR calibration. In all-borehole geographic sections, both source logs remain available; overlapping records across the two databases are not silently deduplicated. The source is identified in the map and section tooltips and join QA. Use **Download join QA** to inspect excluded/overlapping logs.
+
+**Cross-section layers & labels:** Independently toggle normal, active and inactive calibration H/V curves, station baselines, DEM, draft bedrock/drift reference, reported well depth, interpreted bedrock, database/interpreted/detected peaks, peak-to-station guides, station labels and the legend. Independent MGS/Wellogic borehole display, calibration-only filtering, labels and lithology legend are in the adjacent group. Borehole sticks are drawn first, then the H/V curves, with the surface/reference traces above them. These display controls do not change picks, the calibration, station selection or exports (the separate quality filter retains its existing behavior).
+
+**Cross-section click action:** Select **Select peak** to interpret peaks as before. Select **Show on map** and click a station curve, peak, station reference bar or borehole interval to zoom to its actual map location with a highlighted marker. This does not modify picks or selection. Switch back to Select peak to resume interpreting.
 
 True-distance sections can display continuous raster profiles and a connected interpreted bedrock line. Equal-spacing sections use individual station reference bars, including interpreted bedrock where enabled, rather than connecting stations. Horizontal wiggle deflection represents H/V amplitude, not geographic position.
 
 ### 3. Review and interpret station spectra
 
-Select a station from the map, spectrum dropdown or review controls. Inspect the mean H/V curve and available reference guides. Choose a detected peak or click the spectrum to select a frequency. The original database frequency is retained and can be restored. The full usable spectrum is available; detected maxima are candidates, not confirmed geological interfaces.
+Select a station from the map, spectrum dropdown or review controls. Click **Show on map** under the station dropdown to highlight and center its location without changing any peak. The station spectrum remains independently pickable even while the cross-section click action is set to Show on map. Inspect the mean H/V curve and available reference guides. Choose a detected peak or click the spectrum to select a frequency. The original database frequency is retained and can be restored. The full usable spectrum is available; detected maxima are candidates, not confirmed geological interfaces.
 
 ### 4. Calibrate the frequency-to-depth equation
 
@@ -107,7 +126,7 @@ Where `D` is calculated depth (ft), `E` is calculated elevation (ft), `f` is fre
 
 Use **Current cross-section review / Export full database** to compare calculated depths and elevations with draft raster values and reported well controls. Table sorting does not change cross-section order. The Excel export includes the complete input database with additional interpretation and comparison fields, not only the current transect.
 
-Use **Save project** to save session settings and interpretations as JSON. **Load project** restores a saved session using its referenced input paths; the JSON is not a copy of the source datasets. Keep the underlying data accessible and review paths when moving a project to another computer.
+Use **Save project** to save session settings and interpretations as JSON. **Load project** restores a saved session using its referenced input paths, including AOI, borehole source paths and display settings; the JSON is not a copy of the source datasets. Older project JSONs without an AOI require a new mapping area before plotting. Keep the underlying data accessible and review paths when moving a project to another computer. Older saved layer settings are migrated to individual toggles; the cross-section click action is not persisted.
 
 ## Updating an existing installation
 
@@ -142,6 +161,6 @@ HVSR peaks can reflect internal sedimentary impedance contrasts, bedrock or non-
 
 ## Development
 
-`app.py` contains the application layout, callbacks and server; `hvsr_data.py` handles input parsing and calibration; `plots.py` builds spectral and cross-section figures; `spatial.py` handles transect geometry and raster operations; `station_metrics.py` calculates station comparisons.
+`app.py` contains the application layout, callbacks and server; `hvsr_data.py` handles input parsing and calibration; `plots.py` builds spectral and cross-section figures; `spatial.py` handles transect geometry and raster operations; `station_metrics.py` calculates station comparisons; `boreholes.py` handles the borehole join, input QA, spatial index and AOI/corridor caching. The active Leaflet code and styling are embedded in `app.py`; legacy assets are not loaded.
 
-Planned improvements include large-cross-section rendering performance and borehole lithology sticks with an area-of-interest filter. These are not requirements for the current workflow.
+The current release uses a shared canvas for source-specific square/cross borehole map markers (avoiding a separate DOM icon per point) and rebuilds that layer only when the AOI subset changes. It groups borehole segments into one WebGL trace per visible lithology class, caches joins and spatial selections, and avoids oversized canvases. Further optimizations (viewport-only spectral rendering and adaptive visual simplification) may be useful for hundreds of full-resolution HVSR traces. No source data are edited.

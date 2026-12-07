@@ -10,3 +10,6 @@ rasterio>=1.3
 Pillow>=10
 
 waitress>=3.0,<4
+
+# ArcGIS legacy Table To Excel exports (.xls)
+xlrd>=2.0.1,<3

@@ -1,4 +1,7 @@
-"""Plotly views; future log layers can share distance/elevation coordinates."""
+"""Plotly spectra and transect views, with read-only borehole logs."""
+from html import escape
+from hashlib import sha1
+from boreholes import LITH_COLORS
 import numpy as np
 import plotly.graph_objects as go
 from hvsr_data import candidates, eligible_quality
@@ -53,6 +56,7 @@ def spectrum(db,curves,i,picks,a,b,fmin,fmax,show_detected=False,show_guides=Tru
     return base(fig,height=305,legend=dict(orientation='h',y=-.23,font=dict(size=10)),clickmode='event')
 
 CALIBRATION_TRACE_COLOR = "#a32487"
+INACTIVE_CALIBRATION_TRACE_COLOR = "#d55e00"
 
 def visible_section(section, hide=False):
     """Station rows included by cross-section quality filters, in display order."""
@@ -104,42 +108,103 @@ def apply_y_limits(fig, mode, values, y_min=None, y_max=None):
     fig.update_yaxes(range=bounds[::-1] if mode=='depth' else bounds, autorange=False)
 
 
-def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacing='distance',profile=None,show_candidates=False,continuous=False,labels=False,distance_units='mi',reference_width=.30,show_horizon=True,alignment="peak",active_calibration=None,y_min=None,y_max=None):
+def add_borehole_sticks(fig, logs, factor, mode, width=9, labels=False, legend=True):
+    """Render the logged top/bottom intervals exactly at projected borehole x.
+
+    A fixed screen-pixel width is independent of distance units and scale.
+    Each segment has a middle vertex for hover and a NaN gap after it. No
+    artificial interval is inserted for missing recovery or unlogged depths.
+    """
+    groups={}
+    lx,ly,lt=[],[],[]
+    width=float(np.clip(width,2,25))
+    for well in logs:
+        x=well['plot_x'] if 'plot_x' in well else well['distance_km']*factor
+        elev=well['elev']
+        if mode=='elevation' and not np.isfinite(elev):
+            continue
+        for interval in well['intervals']:
+            top,bottom=interval['top'],interval['bottom']
+            material=interval['lith']
+            yt,yb=(elev-top,elev-bottom) if mode=='elevation' else (top,bottom)
+            # Equal spacing associates the log with its station, rather than implying a distance.
+            position_info = (f"Paired station: {escape(str(well['station_id']))} (schematic position)"
+                             if 'station_id' in well else f"Offset from transect: {well['offset_km']:.3f} km")
+            info=(f"<b>{escape(well['id'])}</b> · {escape(well.get('source', 'MGS'))} · {escape(well['county'])}<br>"
+                  f"{escape(material)}<br>Formation: {escape(interval['formation'] or '—')}<br>"
+                  f"Depth {top:g}–{bottom:g} ft · Thickness {bottom-top:g} ft<br>"
+                  f"{position_info}<br>"
+                  f"Elevation source: {escape(well['elev_source'])}"
+                  + ('<br>QA: overlapping source intervals' if well.get('overlap') else ''))
+            xs,ys,ts,cd=groups.setdefault(material,([],[],[],[]))
+            xs.extend([x,x,x,None]);ys.extend([yt,(yt+yb)/2,yb,None]);ts.extend([info,info,info,None])
+            target=[well['id'], well.get('key'), 'borehole']
+            cd.extend([target,target,target,[None,None,None]])
+        if labels:
+            lx.append(x);ly.append(elev if mode=='elevation' else 0);lt.append(escape(well['id']))
+    order={k:i for i,k in enumerate(LITH_COLORS)}
+    for material,(xs,ys,ts,cd) in sorted(groups.items(),key=lambda item:(order.get(item[0],1000),item[0])):
+        fig.add_trace(go.Scattergl(x=xs,y=ys,text=ts,customdata=cd,mode='lines',connectgaps=False,
+            line=dict(color=LITH_COLORS.get(material,'#a3a3a3'),width=width),
+            name=material,legendgroup='lith:'+material,showlegend=legend,
+            hovertemplate='%{text}<extra>Lithology</extra>'))
+    # Labels are rendered after other data layers, not underneath the surfaces.
+    if lx:
+        return go.Scattergl(x=lx,y=ly,text=lt,mode='text',textposition='top center',
+            textfont=dict(size=10,color='#604521'),name='Borehole IDs',showlegend=False,
+            hoverinfo='skip')
+    return None
+
+
+def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacing='distance',profile=None,show_candidates=False,continuous=False,labels=False,distance_units='mi',reference_width=.30,show_horizon=True,alignment="peak",active_calibration=None,y_min=None,y_max=None,
+                  boreholes=None,borehole_width=9,borehole_labels=False,lithology_legend=True,
+                  calibration_ids=None,section_revision=None,layer_flags=None):
     """Grouped traces reduce Plotly rendering overhead; all spectral samples remain pickable."""
     validate_y_limits(mode,y_min,y_max)
     fig=go.Figure();section=visible_section(section,hide);picks=picks or {};active_calibration=set(active_calibration or [])
-    if section.empty:
+    calibration_ids=set(calibration_ids or [])
+    layers = set(layer_flags) if layer_flags is not None else (
+        {'normal', 'active', 'inactive', 'baselines', 'database-peaks', 'interpreted-peaks', 'ties'}
+        | ({'dem', 'draft', 'well'} if refs else set())
+        | ({'candidates'} if show_candidates else set())
+    )
+    # Geographic logs retain their projected coordinates. Equal-spacing logs are
+    # attached only to their corresponding visible calibration station.
+    # Never convert actual lithologic intervals to hypothetical resonance frequencies.
+    equal=not continuous or spacing=='equal'
+    boreholes = [r for r in (boreholes or []) if mode=='depth' or np.isfinite(r['elev'])] if mode in ('elevation','depth') else []
+    if equal:
+        boreholes = [r for r in boreholes if r.get('station_id') in section.index]
+    else:
+        boreholes = [r for r in boreholes if 'distance_km' in r and 'station_id' not in r]
+    if section.empty and not boreholes:
         fig.add_annotation(text='Draw a section or select stations in general transect mode.',showarrow=False)
         if mode=='frequency':fig.update_yaxes(type='log',title='Frequency (Hz)')
         elif mode=='depth':fig.update_yaxes(title='Calculated depth below station (ft)',autorange='reversed')
         else:fig.update_yaxes(title='Calculated elevation (ft)')
         apply_y_limits(fig,mode,[],y_min,y_max)
         return base(fig,height=505)
-    equal=not continuous or spacing=='equal';factor=3280.839895 if distance_units=='ft' else 0.6213711922
+    factor=3280.839895 if distance_units=='ft' else 0.6213711922
     section['plot_x']=np.arange(len(section),dtype=float) if equal else section.distance_km*factor
     if not equal:section=section.sort_values('plot_x',kind='stable')
+    if equal:
+        # Fixed 0.30 station-spacing offset to the left of the HVSR baseline.
+        # Copy dictionaries so cached geographic/paired log data are not mutated.
+        boreholes = [dict(r, plot_x=float(section.loc[r['station_id'], 'plot_x']) - .30) for r in boreholes]
     distinct=np.unique(section.plot_x[np.isfinite(section.plot_x)]);gaps=np.diff(distinct);gaps=gaps[gaps>1e-6]
     typical_gap=float(np.median(gaps)) if len(gaps) else (1. if equal else factor)
     scale=width*typical_gap;bar=reference_width*typical_gap
     def z(f,r):return f if mode=='frequency' else a*f**b if mode=='depth' else r.ELEVATION-a*f**b
     def reference(depth,r):return (depth/a)**(1/b) if mode=='frequency' and depth>0 else depth if mode=='depth' else r.ELEVATION-depth if mode=='elevation' else np.nan
     def line_trace(x,y,name,color,dash='solid',**kw):
-        fig.add_trace(go.Scatter(x=x,y=y,mode='lines',name=name,line=dict(color=color,width=2.4,dash=dash),**kw))
-    prof=profile if continuous and not equal else None
-    if refs and prof:
-        x=np.asarray(prof['distance_km'])*factor;dem=prof.get('surface');bed=prof.get('bedrock');drift=prof.get('drift')
-        if mode=='elevation':
-            if dem is not None:line_trace(x,dem,'DEM raster profile','#347e59')
-            if bed is not None:line_trace(x,bed,'Draft bedrock raster profile','#c18a36','dash')
-        else:
-            d=dem-bed if dem is not None and bed is not None else drift
-            if d is not None:
-                d=np.where(d>0,d,np.nan);line_trace(x,d if mode=='depth' else (d/a)**(1/b),'Draft raster depth' if mode=='depth' else 'Draft raster depth → calculated Hz','#c18a36','dash')
-            if mode=='depth' and dem is not None:line_trace(x,np.where(np.isfinite(dem),0,np.nan),'Ground surface (zero depth)','#347e59')
+        fig.add_trace(go.Scattergl(x=x,y=y,mode='lines',name=name,line=dict(color=color,width=2.4,dash=dash),**kw))
+    # Draw lithology first; all data lines use WebGL so their order is explicit.
+    bh_labels = add_borehole_sticks(fig, boreholes, factor, mode, borehole_width,
+                                   borehole_labels, lithology_legend) if boreholes else None
     horizon_enabled=continuous and not equal and show_horizon and mode in ('elevation','depth')
     horizon=[];ties_x=[];ties_y=[]
     # Each group is one trace, with None separators preventing connections between stations.
-    bx=[];by=[];trace_groups={False:([],[],[],[]),True:([],[],[],[])};bars={};markers={}
+    bx=[];by=[];trace_groups={k:([],[],[],[]) for k in ('normal','inactive','active')};bars={};markers={}
     def markerbar(s,y,name,color,dash,i,depth,f,h,anchor=1):
         if not np.isfinite(y):return
         left=s-bar;right=s+bar
@@ -167,31 +232,37 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
                 if alignment=='peak' and valid_pick:anchor=float(np.interp(selected,f,h))
                 y=z(f,r);x=s+scale*(h-anchor)
                 if np.isfinite(y).any():
-                    xx,yy,cd,amps=trace_groups[i in active_calibration]
-                    bx.extend([s,s,None]);by.extend([float(np.nanmin(y)),float(np.nanmax(y)),None]);xx.extend(x.tolist()+[None]);yy.extend(np.asarray(y).tolist()+[None]);cd.extend([[i,float(v),'pick'] for v in f]+[[None,None,None]]);amps.extend(h.tolist()+[None])
-                if show_candidates:
+                    category='active' if i in active_calibration else 'inactive' if i in calibration_ids else 'normal'
+                    if 'baselines' in layers:
+                        bx.extend([s,s,None]);by.extend([float(np.nanmin(y)),float(np.nanmax(y)),None])
+                    if category in layers:
+                        xx,yy,cd,amps=trace_groups[category]
+                        xx.extend(x.tolist()+[None]);yy.extend(np.asarray(y).tolist()+[None]);cd.extend([[i,float(v),'pick'] for v in f]+[[None,None,None]]);amps.extend(h.tolist()+[None])
+                if 'candidates' in layers:
                     for pf,ph,_ in candidates(band,float(f[0]),float(f[-1])):
                         if valid_pick and np.isclose(pf,selected,rtol=0,atol=1e-9):continue
                         peak(i,pf,s+scale*(ph-anchor),z(pf,r),'Detected peaks','#2677ab','circle-open',5)
                 if valid_pick and np.isfinite(z(selected,r)):
                     xp=s+scale*(float(np.interp(selected,f,h))-anchor);yp=float(z(selected,r))
                     contact=(s,yp,i,float(selected))
-                    if horizon_enabled and alignment!='peak' and not np.isclose(xp,s):
+                    if horizon_enabled and 'ties' in layers and alignment!='peak' and not np.isclose(xp,s):
                         ties_x.extend([s,xp,None]);ties_y.extend([yp,yp,None])
                 for freq,color,symbol,name in [(r.FIELD_FREQ,'#65717a','circle-open','Database peak'),(picks.get(i,np.nan),'#b9483b','diamond','Interpreted peak')]:
-                    if np.isfinite(freq) and f[0]<=freq<=f[-1] and not (name=='Database peak' and np.isclose(freq,picks.get(i,np.nan),rtol=0,atol=.00001)):
+                    if ('database-peaks' if name=='Database peak' else 'interpreted-peaks') not in layers:
+                        continue
+                    if np.isfinite(freq) and f[0]<=freq<=f[-1] and not (name=='Database peak' and 'interpreted-peaks' in layers and np.isclose(freq,picks.get(i,np.nan),rtol=0,atol=.00001)):
                         active=valid_pick and np.isclose(freq,selected,rtol=0,atol=1e-9)
                         if active and horizon_enabled:color='#c03e3a';symbol='circle' if name=='Database peak' else 'diamond';name+=' (selected)'
                         peak(i,freq,s+scale*(np.interp(freq,f,h)-anchor),z(freq,r),name,color,symbol,9)
         if horizon_enabled:horizon.append(contact)
-        if refs and equal:
-            if mode=='elevation':
+        if equal:
+            if 'dem' in layers and mode=='elevation':
                 markerbar(s,r.ELEVATION,'DEM at station','#347e59','solid',i,0,f,h,anchor)
-            elif mode=='depth':
+            elif 'dem' in layers and mode=='depth':
                 markerbar(s,0,'Ground surface','#347e59','solid',i,0,f,h,anchor)
 
             d=r.ELEVATION-r.BedrockRaster_PredictedFt
-            if d>0:
+            if 'draft' in layers and d>0:
                 markerbar(
                     s,
                     reference(d,r),
@@ -205,6 +276,7 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
                     anchor,
                 )
 
+        if equal:
             # Under equal spacing, do not connect an interpreted horizon between stations,
             # but still show the station-level calculated/interpreted bedrock as a flat
             # reference bar when that overlay is enabled. This preserves the meaning of
@@ -224,22 +296,49 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
                         h,
                         anchor,
                     )
-        if refs:
+        if 'well' in layers:
             if r.DEPTH2BDRK>0:markerbar(s,reference(r.DEPTH2BDRK,r),'Well depth (elevation approximate)' if mode!='frequency' else 'Well depth → calculated Hz','#7555a4','dot',i,r.DEPTH2BDRK,f,h,anchor)
-    if bx:line_trace(bx,by,'Station baselines','#c9d4db',showlegend=False,hoverinfo='skip')
-    for is_calibration,(xx,yy,cd,amps) in trace_groups.items():
-        if xx:fig.add_trace(go.Scattergl(x=np.asarray(xx,dtype=float),y=np.asarray(yy,dtype=float),mode='lines',line=dict(color=CALIBRATION_TRACE_COLOR if is_calibration else '#2677ab',width=2.1 if is_calibration else 1.6),name='H/V — used in live calibration' if is_calibration else 'Mean H/V trace',customdata=cd,text=np.asarray(amps,dtype=float),hovertemplate='%{customdata[0]}<br>f=%{customdata[1]:.3f} Hz<br>H/V=%{text:.2f}<br>vertical=%{y:.1f}<extra></extra>',connectgaps=False))
-    for (name,color,dash),(xs,ys,ids) in bars.items():line_trace(xs,ys,name,color,dash,text=ids,hovertemplate='%{text}<br>'+name+'<br>%{y:.2f}<extra></extra>',connectgaps=False)
+    if bx and 'baselines' in layers:fig.add_trace(go.Scattergl(x=bx,y=by,mode='lines',line=dict(color='#c9d4db',width=1),name='Station baselines',showlegend=False,hoverinfo='skip',connectgaps=False))
+    styles={
+        'normal': ('#2677ab','Mean H/V trace',1.6),
+        'inactive': (INACTIVE_CALIBRATION_TRACE_COLOR,'H/V — calibration well (not in live fit)',2.1),
+        'active': (CALIBRATION_TRACE_COLOR,'H/V — used in live calibration',2.1),
+    }
+    for category,(xx,yy,cd,amps) in trace_groups.items():
+        if not xx or category not in layers:
+            continue
+        color,name,weight=styles[category]
+        fig.add_trace(go.Scattergl(x=np.asarray(xx,dtype=float),y=np.asarray(yy,dtype=float),mode='lines',
+            line=dict(color=color,width=weight),name=name,customdata=cd,text=np.asarray(amps,dtype=float),
+            hovertemplate='%{customdata[0]}<br>f=%{customdata[1]:.3f} Hz<br>H/V=%{text:.2f}<br>vertical=%{y:.1f}<extra></extra>',connectgaps=False))
+    prof=profile if continuous and not equal else None
+    if prof:
+        x=np.asarray(prof['distance_km'])*factor;dem=prof.get('surface');bed=prof.get('bedrock');drift=prof.get('drift')
+        if mode=='elevation':
+            if 'dem' in layers and dem is not None:line_trace(x,dem,'DEM raster profile','#347e59')
+            if 'draft' in layers and bed is not None:line_trace(x,bed,'Draft bedrock raster profile','#c18a36','dash')
+        else:
+            d=dem-bed if dem is not None and bed is not None else drift
+            if 'draft' in layers and d is not None:
+                d=np.where(d>0,d,np.nan);line_trace(x,d if mode=='depth' else (d/a)**(1/b),'Draft raster depth' if mode=='depth' else 'Draft raster depth → calculated Hz','#c18a36','dash')
+            if 'dem' in layers and mode=='depth' and dem is not None:line_trace(x,np.where(np.isfinite(dem),0,np.nan),'Ground surface (zero depth)','#347e59')
+    for (name,color,dash),(xs,ys,ids) in bars.items():
+        fig.add_trace(go.Scattergl(x=xs,y=ys,mode='lines',line=dict(color=color,width=2.4,dash=dash),name=name,text=ids,customdata=[[i,None,'locate'] if i is not None else [None,None,None] for i in ids],hovertemplate='%{text}<br>'+name+'<br>%{y:.2f}<extra></extra>',connectgaps=False))
     if horizon_enabled and any(p is not None for p in horizon):
         # Retain a break at an included station without a valid displayed pick.
         hx=[p[0] if p else None for p in horizon];hy=[p[1] if p else None for p in horizon]
         if any(p is not None and q is not None for p,q in zip(horizon,horizon[1:])):
-            line_trace(hx,hy,'HVSR interpreted bedrock','#c03e3a',connectgaps=False,customdata=[[p[2],p[3]] if p else [None,None] for p in horizon],hovertemplate='%{customdata[0]}<br>Selected peak %{customdata[1]:.4f} Hz<br>Calculated %{y:.1f} ft<extra>HVSR interpretation</extra>')
+            line_trace(hx,hy,'HVSR interpreted bedrock','#c03e3a',connectgaps=False,customdata=[[p[2],p[3],'locate'] if p else [None,None,None] for p in horizon],hovertemplate='%{customdata[0]}<br>Selected peak %{customdata[1]:.4f} Hz<br>Calculated %{y:.1f} ft<extra>HVSR interpretation</extra>')
         if ties_x:line_trace(ties_x,ties_y,'Peak-to-station guide','#c03e3a','dot',showlegend=False,hoverinfo='skip',connectgaps=False)
-    for (name,color,symbol,size),(xs,ys,cs) in markers.items():fig.add_trace(go.Scatter(x=xs,y=ys,mode='markers',marker=dict(color=color,symbol=symbol,size=size),name=name,customdata=cs,hovertemplate='%{customdata[0]}<br>'+name+' %{customdata[1]:.3f} Hz<extra></extra>'))
+    for (name,color,symbol,size),(xs,ys,cs) in markers.items():fig.add_trace(go.Scattergl(x=xs,y=ys,mode='markers',marker=dict(color=color,symbol=symbol,size=size),name=name,customdata=cs,hovertemplate='%{customdata[0]}<br>'+name+' %{customdata[1]:.3f} Hz<extra></extra>'))
+    if bh_labels is not None:
+        fig.add_trace(bh_labels)
     title='Station order — equal spacing, not distance' if equal else f'Distance along drawn transect ({distance_units}) — trace deflection is amplitude'
     # Numeric distance ticks are independent of the optional station labels.
-    if equal:fig.update_xaxes(showticklabels=False,title=title)
+    if equal:
+        fig.update_xaxes(showticklabels=False,title=title)
+        if len(section)>25:
+            fig.update_xaxes(range=[-1,25])
     else:fig.update_xaxes(title=title,tickmode='auto',tickformat=',.0f' if distance_units=='ft' else '.2f')
     if labels:
         groups={}
@@ -257,6 +356,15 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
     elif mode=='depth':fig.update_yaxes(title='Calculated depth below station (ft)',autorange='reversed')
     else:fig.update_yaxes(title='Calculated elevation (ft)')
     apply_y_limits(fig,mode,values,y_min,y_max)
-    fig=base(fig,height=565 if labels else 505,legend=dict(orientation='h',y=1.02,yanchor='bottom'),clickmode='event',uirevision=f'full-spectrum-{mode}-{equal}-{distance_units}-{len(section)}-{labels}-{alignment}-{y_min}-{y_max}',width=max(850,(85 if labels else 62)*len(section)) if equal else None)
-    fig.update_layout(margin=dict(l=58,r=18,t=68,b=160 if labels else 62))
+    revision=sha1(repr(section_revision if section_revision is not None else tuple(section.index)).encode()).hexdigest()[:16]
+    # Plotly manages a single fixed-size responsive canvas. All stations and
+    # original frequencies remain present; no lossy spectral thinning is applied.
+    # Reserve legend space when logs add many additional entries.
+    show_legend = 'legend' in layers if layer_flags is not None else True
+    extra_legend = show_legend and boreholes and lithology_legend
+    fig=base(fig,height=(565 if labels else 505)+(95 if extra_legend else 0),
+        legend=dict(orientation='h',y=1.02,yanchor='bottom',font=dict(size=10)),
+        clickmode='event',dragmode='pan',autosize=True,showlegend=show_legend,
+        uirevision=f'full-spectrum-{revision}-{mode}-{equal}-{distance_units}-{labels}-{alignment}-{y_min}-{y_max}')
+    fig.update_layout(margin=dict(l=58,r=18,t=145 if extra_legend else 68 if show_legend else 18,b=160 if labels else 62))
     return fig

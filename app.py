@@ -1,4 +1,4 @@
-"""MGS HVSR Plotter 0.20. Run locally in PyCharm; no database writes."""
+"""MGS HVSR Plotter 0.28. Run locally in PyCharm; no database writes."""
 from pathlib import Path
 import time
 import json, base64, math
@@ -10,12 +10,13 @@ from hvsr_data import read_database, load_spectra, eligible_quality, fit_calibra
 from plots import validate_y_limits, spectrum, cross_section, visible_section, CALIBRATION_TRACE_COLOR
 from station_metrics import comparison, export_comparison
 from spatial import select_section, corridor_geojson, preview, profile, COLORS
+from boreholes import load_borehole_sources, filter_stations, polygon
 # Resolve default data paths relative to the application, not the terminal working directory.
 ROOT = Path(__file__).resolve().parent
 # Configure Dash and load Leaflet from its CDN. Inline browser resources below bypass legacy asset discovery.
 app = Dash(
     __name__,
-    title='MGS HVSR Plotter v0.20',
+    title='MGS HVSR Plotter v0.28',
     include_assets_files=False,
     assets_folder=str(ROOT / '_unused_assets_v15'),
     external_scripts=['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'],
@@ -830,7 +831,8 @@ body {
     white-space: nowrap;
 }
 
-.shell #spectrum-flags,.shell #flags,.shell #lock-b {
+.shell #spectrum-flags,.shell #flags,.shell #bh-flags label,.shell #bh-map-flags label { display:inline-flex; align-items:center; gap:5px; margin:3px 10px 3px 0; font-weight:400; }
+.shell #lock-b {
     display: flex;
     flex-wrap: wrap;
     gap: 3px 10px;
@@ -1123,6 +1125,56 @@ body {
 #y-limit-controls .muted {
     padding-bottom: 6px;
 }
+    .section-control-groups {display:grid;gap:8px;margin:8px 0 10px;}
+    .section-control-group {border:1px solid #d9e1e5;border-radius:6px;background:#f7f9fa;padding:10px 12px;min-width:0;}
+    .section-control-group > strong {display:block;font-size:12px;margin-bottom:8px;}
+    .section-control-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;align-items:start;}
+    .section-control-grid.axis-controls {grid-template-columns:repeat(3,minmax(0,1fr)) repeat(2,minmax(75px,.55fr));}
+    .section-control-grid .field {min-width:0;}
+    .section-control-grid .rc-slider {margin:5px 10px 0;}
+    .shell .section-control-grid #custom-equation {padding-top:21px;}
+    .section-layers {border:1px solid #d9e1e5;border-radius:6px;padding:10px 12px;margin:10px 0;background:#f7f9fa;}
+    .shell .section-layers .layer-columns {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+    .shell .section-layers #flags {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:3px 14px;align-items:start;margin:0;}
+    .shell .section-layers #flags > label,.shell .section-layers #bh-flags > label {display:flex;align-items:center;gap:6px;font-weight:400;font-size:12px;margin:0;padding:4px 0;min-width:0;white-space:normal;}
+    .shell .section-layers input[type=checkbox] {flex:0 0 auto;margin:0;}
+    .shell .section-layers #flags > label:nth-child(4n+1) {position:relative;padding-top:24px;}
+    .shell .section-layers #flags > label:nth-child(4n+1)::before {position:absolute;left:0;top:2px;font-weight:700;font-size:12px;color:#304858;}
+    .shell .section-layers #flags > label:nth-child(1)::before {content:'HVSR traces';}
+    .shell .section-layers #flags > label:nth-child(5)::before {content:'Reference surfaces';}
+    .shell .section-layers #flags > label:nth-child(9)::before {content:'Peak markers';}
+    .shell .section-layers #flags > label:nth-child(13)::before {content:'Labels & display';}
+    .shell .section-layers .layer-columns > div + div {border-top:1px solid #d9e1e5;padding-top:10px;}
+    .shell .section-layers #bh-flags {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 14px;}
+    .shell .section-layers .layer-columns > div + div > .field {max-width:240px;margin-top:8px;}
+    .layer-columns strong {display:block;margin-bottom:5px;font-size:12px;}
+    .section-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:7px 0;}
+    .section-actions label {display:inline-flex;gap:5px;align-items:center;margin-right:14px;}
+    .bh-square, .well-triangle {background:none;border:0;}
+    @media(max-width:1000px) {
+        .shell .section-layers #flags {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(8,auto);}
+        .section-control-grid.axis-controls {grid-template-columns:repeat(3,minmax(0,1fr));}
+    }
+    @media(max-width:620px) {
+        .shell .section-layers #flags {grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row;}
+        .shell .section-layers #bh-flags,.section-control-grid,.section-control-grid.axis-controls {grid-template-columns:1fr;}
+        .shell .section-control-grid #custom-equation {padding-top:0;}
+    }
+    /* v0.25: compact, independent workspace and option disclosures. */
+    .shell .two {align-items:start;}
+    .shell .workspace-panel {min-width:0; padding:6px 12px;}
+    .shell .workspace-panel > summary.workspace-title {font-size:17px; font-weight:700; padding:6px 0;}
+    .workspace-content {min-width:0;}
+    .shell .section-control-group, .shell .section-layers {padding:5px 12px;}
+    .shell .section-control-group[open], .shell .section-layers[open] {padding-bottom:10px;}
+    .shell .section-control-group > summary, .shell .section-layers > summary {font-weight:700; font-size:12px; padding:5px 0;}
+    .shell .section-control-group[open] > summary, .shell .section-layers[open] > summary {margin-bottom:6px;}
+    .section-action-group #section-action {margin:2px 0 5px;}
+    /* v0.27: master cross-section options disclosure; nested groups retain state. */
+    .shell .section-options {margin:8px 0 10px; background:#fff;}
+    .shell .section-options > summary {font-size:13px;}
+    .shell .section-options .section-control-groups {margin-top:0;}
+    .shell .section-options > .section-action-group {margin-bottom:0;}
     </style>
 </head>
 <body>
@@ -1131,6 +1183,36 @@ body {
         {%config%}
         {%scripts%}
         <script id="hvsr-v08-interactions">
+/* Native disclosures retain component state. Recompute chart/map size after reopening. */
+function hvsrOpenWorkspace(el) {
+    const panel = el?.closest('details.workspace-panel');
+    if (panel && !panel.open) panel.open = true;
+}
+function hvsrResizeWorkspace(panel) {
+    requestAnimationFrame(() => {
+        if (!panel.open) return;
+        const mapEl = panel.querySelector('#leaflet-map');
+        const s = mapEl?._hvsr;
+        if (s && mapEl.clientWidth > 0) {
+            s.map.invalidateSize({pan:false});
+            if (s.pendingAreaFit) {
+                s.map.fitBounds(s.pendingAreaFit, {padding:[25,25]});
+                s.pendingAreaFit = null;
+            }
+        }
+        if (window.Plotly?.Plots?.resize) {
+            panel.querySelectorAll('.js-plotly-plot').forEach(g => {
+                if (g.clientWidth > 0 && g.clientHeight > 0) {
+                    Promise.resolve().then(() => window.Plotly.Plots.resize(g)).catch(() => {});
+                }
+            });
+        }
+    });
+}
+document.addEventListener('toggle', event => {
+    if (event.target.matches?.('details.workspace-panel') && event.target.open)
+        hvsrResizeWorkspace(event.target);
+}, true);
 /* Leaflet map, local Dash state bridge. Vertices are [longitude, latitude]. */
 window.dash_clientside = Object.assign({}, window.dash_clientside, {
     hvsr: {
@@ -1149,6 +1231,31 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 }).setView([43.3, -85.1], 9);
                 map.createPane('rasterPane');
                 map.getPane('rasterPane').style.zIndex = 350;
+                map.createPane('boreholePane');
+                map.getPane('boreholePane').style.zIndex = 390;
+                // Draw source-specific borehole symbols on one canvas instead of thousands of DOM icons.
+                // Leaflet 1.9.4 Canvas exposes the path context and fill/stroke helpers used here.
+                const boreholeRenderer = L.canvas({pane:'boreholePane', padding:0.15});
+                const BoreholeSymbol = L.CircleMarker.extend({
+                    _updatePath: function () {
+                        const r = this._renderer, p = this._point, size = this._radius;
+                        if (!r._drawing || this._empty()) return;
+                        const c = r._ctx;
+                        c.beginPath();
+                        if (this.options.sourceShape === 'cross') {
+                            // Filled plus: visibly distinct from HVSR circles, diamonds and triangles.
+                            const w = Math.max(1.5, size * .40), x = p.x, y = p.y;
+                            const vertices = [[-w,-size],[w,-size],[w,-w],[size,-w],
+                                [size,w],[w,w],[w,size],[-w,size],[-w,w],[-size,w],[-size,-w],[-w,-w]];
+                            c.moveTo(x+vertices[0][0], y+vertices[0][1]);
+                            for (const v of vertices.slice(1)) c.lineTo(x+v[0], y+v[1]);
+                            c.closePath();
+                        } else {
+                            c.rect(p.x-size, p.y-size, 2*size, 2*size);
+                        }
+                        r._fillStroke(c, this);
+                    }
+                });
                 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     attribution: '© OpenStreetMap contributors',
                     maxZoom: 19
@@ -1202,7 +1309,13 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     path: [...(payload.path || [])],
                     corridorSelected: [...(payload.selected || [])],
                     markers: new Map(),
-                    allIds: payload.all_ids || []
+                    allIds: payload.all_ids || [],
+                    aoi: payload.aoi || [],
+                    areaDrawing: false,
+                    aoiGroup: L.layerGroup().addTo(map),
+                    boreholeGroup: L.layerGroup().addTo(map),
+                    boreholeRenderer, BoreholeSymbol, boreholeSignature: null,
+                    areaRevision: null
                 };
                 const coord = L.control({
                     position: 'bottomleft'
@@ -1232,18 +1345,23 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 }
                 // Store longitude first for the Python geometry bridge; Leaflet expects latitude first.
                 function add(ll) {
-                    ll = snap(ll);
+                    if (!s.areaDrawing) ll = snap(ll);
                     const v = [ll.lng, ll.lat];
                     const last = s.vertices.at(-1);
                     if (!last || last[0] !== v[0] || last[1] !== v[1])
                         s.vertices.push(v);
-                    sketch.setLatLngs(s.vertices.map(p => [p[1], p[0]]));
+                    updateSketch();
+                }
+                function updateSketch() {
+                    const v = s.vertices.map(p => [p[1], p[0]]);
+                    if (s.areaDrawing && v.length >= 3) v.push(v[0]);
+                    sketch.setLatLngs(v);
                 }
                 const bridge = (id, props) => window.dash_clientside.set_props(id, props);
                 const hasPath = () => s.path.length > 1;
                 s.wellIcon = (st, selected) => L.divIcon({
                     className: 'well-triangle',
-                    html: `<svg width="28" height="28" viewBox="0 0 28 28">${selected ? '<circle cx="14" cy="14" r="12.5" fill="none" stroke="#f59e0b" stroke-width="2.4"/>' : ''}<path d="M14 5 L23 22 H5 Z" fill="${st.active ? '#42e579' : '#e4b5ff'}" stroke="${st.active ? '#17452b' : '#5d2683'}" stroke-width="2.3" stroke-linejoin="round"/></svg>`,
+                    html: `<svg width="28" height="28" viewBox="0 0 28 28">${selected ? '<circle cx="14" cy="14" r="12.5" fill="none" stroke="#f59e0b" stroke-width="2.4"/>' : ''}<path d="${st.active ? 'M14 5 L23 22 H5 Z' : 'M14 5 L23 14 L14 23 L5 14 Z'}" fill="${st.active ? '#42e579' : '#e4b5ff'}" stroke="${st.active ? '#17452b' : '#5d2683'}" stroke-width="2.3" stroke-linejoin="round"/></svg>`,
                     iconSize: [28, 28],
                     iconAnchor: [14, 14]
                 });
@@ -1274,12 +1392,17 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                             b.setAttribute('aria-pressed', String(!s.drawing && s.mode === key));
                         if (['undo', 'finish', 'cancel'].includes(key))
                             b.disabled = !s.drawing;
-                        if (['all', 'none'].includes(key))
-                            b.disabled = s.drawing;
+                        if (['all', 'none', 'draw', 'free', 'select', 'inspect'].includes(key))
+                            b.disabled = s.drawing || s.aoi.length < 3;
+                        if (key === 'aoi') b.disabled = s.drawing;
+                        if (key === 'clear-aoi') b.disabled = s.drawing || !s.aoi.length;
                     }
-                    s.msg.textContent = s.drawing ? (s.free ? 'Drag to sketch, then Finish.' : 'Click vertices or stations, then Finish.') : (s.mode === 'select' ? 'Click stations to add/remove them. New stations append in click order.' : 'Click stations to inspect their spectrum without changing the section.');
+                    s.msg.textContent = s.drawing ? (s.areaDrawing ? 'Click polygon vertices, then Finish to define the mapping area.' : s.free ? 'Drag to sketch, then Finish.' : 'Click vertices or stations, then Finish.') : (s.aoi.length < 3 ? 'First draw a mapping area polygon.' : s.mode === 'select' ? 'Click stations to add/remove them or draw a transect.' : 'Click stations to inspect their spectrum without changing the section.');
                 }
-                function start(free) {
+                s.updateTools = updateTools;
+                function start(free, area = false) {
+                    if (!area && s.aoi.length < 3) return;
+                    s.areaDrawing = area;
                     s.drawing = true;
                     s.free = free;
                     s.vertices = [];
@@ -1293,15 +1416,26 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     updateTools();
                 }
                 function end(commit) {
-                    if (commit && s.vertices.length < 2) {
-                        s.msg.textContent = 'Add at least two distinct vertices before finishing.';
+                    if (commit && new Set(s.vertices.map(v => v.join(','))).size < (s.areaDrawing ? 3 : 2)) {
+                        s.msg.textContent = s.areaDrawing ? 'Add at least three distinct polygon vertices.' : 'Add at least two distinct vertices before finishing.';
                         return;
                     }
-                    if (commit) {
+                    if (commit && s.areaDrawing) {
+                        s.aoi = s.vertices.slice();
+                        s.path = [];
+                        s.mode = 'select';
+                        s.lineGroup.clearLayers();
+                        replaceGeneral([]);
+                        bridge('station', {value: null});
+                        set('path', []);
+                        set('aoi', s.aoi);
+                    } else if (commit) {
                         s.path = s.vertices.slice();
                         s.mode = 'inspect';
                         set('path', s.path);
+                        bridge('spacing', {value: 'distance'});
                     }
+                    s.areaDrawing = false;
                     s.drawing = false;
                     s.dragging = false;
                     s.free = false;
@@ -1355,6 +1489,14 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 box.className = 'draw-toolbar';
                 s.buttons = {};
                 for (const [key, name, fn, cls] of [
+                    ['aoi', 'Draw mapping area', () => start(false, true), 'map-action'],
+                    ['clear-aoi', 'Clear mapping area', () => {
+                        end(false);
+                        s.aoi = []; s.path = []; s.mode = 'select';
+                        s.lineGroup.clearLayers(); s.aoiGroup.clearLayers();
+                        replaceGeneral([]); bridge('station', {value: null}); set('path', []); set('aoi', []);
+                        updateTools();
+                    }, 'map-action'],
                     ['select', 'Select points', selectMode, 'map-mode'],
                     ['inspect', 'Inspect points', () => {
                             end(false);
@@ -1367,7 +1509,7 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     ['free', 'Freehand', () => start(true), ''],
                     ['undo', 'Undo vertex', () => {
                             s.vertices.pop();
-                            sketch.setLatLngs(s.vertices.map(p => [p[1], p[0]]));
+                            updateSketch();
                         }, ''],
                     ['finish', 'Finish', () => end(true), ''],
                     ['cancel', 'Cancel', () => end(false), ''],
@@ -1460,14 +1602,38 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                         const ids = s.general.includes(st.id) ? s.general.filter(i => i !== st.id) : [...s.general, st.id];
                         replaceGeneral(ids);
                     }
-                    else
-                        set('map-click', {
-                            id: st.id,
-                            t: Date.now()
-                        });
+                    else {
+                        hvsrOpenWorkspace(document.getElementById('spectrum'));
+                        set('map-click', {id: st.id, t: Date.now()});
+                    }
                 };
             }
             // Refresh map data and replace station/corridor layers for this payload.
+            s.aoi = payload.aoi || [];
+            s.aoiGroup.clearLayers();
+            if (s.aoi.length >= 3) L.polygon(s.aoi.map(p => [p[1], p[0]]), {
+                color: '#257d91', weight: 2, dashArray: '5 4', fillOpacity: .035, interactive: false
+            }).addTo(s.aoiGroup);
+            // Rebuild only when the borehole subset changes, not on every peak edit.
+            const holes = payload.boreholes || [];
+            const bhSignature = JSON.stringify(holes);
+            if (s.boreholeSignature !== bhSignature) {
+                s.boreholeGroup.clearLayers();
+                for (const bh of holes) {
+                    const wellogic = bh.source === 'Wellogic';
+                    const m = new s.BoreholeSymbol([bh.lat, bh.lon], {
+                        renderer:s.boreholeRenderer, pane:'boreholePane', radius:wellogic ? 4.5 : 4,
+                        sourceShape:wellogic ? 'cross' : 'square',
+                        color:wellogic ? '#075653' : '#624224',
+                        fillColor:wellogic ? '#16b6ac' : '#d6a364', fillOpacity:.9, weight:1,
+                        bubblingMouseEvents:true
+                    });
+                    const tip = document.createElement('span');
+                    tip.textContent = bh.source + ' borehole: ' + bh.id;
+                    m.bindTooltip(tip).addTo(s.boreholeGroup);
+                }
+                s.boreholeSignature = bhSignature;
+            }
             s.points = payload.stations || [];
             s.allIds = payload.all_ids || [];
             s.corridorSelected = payload.selected || [];
@@ -1512,12 +1678,21 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     interactive: false
                 }).addTo(s.lineGroup);
             }
-            if (s.rev !== payload.revision && s.points.length) {
-                s.map.fitBounds(s.points.map(p => [p.lat, p.lon]), {
-                    padding: [35, 35]
-                });
-                s.rev = payload.revision;
+            const areaKey = JSON.stringify(s.aoi);
+            if (s.areaRevision !== areaKey && s.aoi.length >= 3) {
+                const bounds = s.aoi.map(p => [p[1], p[0]]);
+                if (el.clientWidth > 0) s.map.fitBounds(bounds, {padding: [25, 25]});
+                else s.pendingAreaFit = bounds;
             }
+            if (s.areaRevision !== areaKey && s.focusMarker) {
+                s.map.removeLayer(s.focusMarker);
+                s.focusMarker = null;
+            }
+            if (s.aoi.length < 3) s.pendingAreaFit = null;
+            s.areaRevision = areaKey;
+            s.rev = payload.revision;
+            // The drawing functions are scoped to initialization, so expose the refresh hook.
+            if (s.updateTools) s.updateTools();
             const layers = payload.rasters || {};
             for (const [key, old] of Object.entries(s.overlays)) {
                 if (!layers[key] || layers[key].url !== old.url) {
@@ -1607,8 +1782,30 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 if (typeof m.bringToFront === 'function')
                     m.bringToFront();
             });
-            s.map.invalidateSize();
+            if (el.clientWidth > 0) s.map.invalidateSize();
             return '';
+        },
+        // Independent focus layer survives ordinary map payload refreshes.
+        focusPoint: function (target) {
+            if (!target) return window.dash_clientside.no_update;
+            const el = document.getElementById('leaflet-map');
+            const s = el?._hvsr;
+            if (!s) return 'Map not ready.';
+            hvsrOpenWorkspace(el);
+            s.map.invalidateSize({pan:false});
+            s.pendingAreaFit = null;
+            if (s.focusMarker) s.map.removeLayer(s.focusMarker);
+            const ll = [target.lat, target.lon];
+            s.focusMarker = L.circleMarker(ll, {
+                radius: 12, weight: 3, color: '#00a2ef', fillOpacity: 0,
+                interactive: false, pane: 'tooltipPane'
+            }).addTo(s.map);
+            const tip = document.createElement('span');
+            tip.textContent = target.label;
+            s.focusMarker.bindTooltip(tip, {permanent: true, direction: 'top', offset: [0,-12]}).openTooltip();
+            s.map.setView(ll, Math.max(s.map.getZoom(), 14));
+            el.scrollIntoView({behavior:'smooth', block:'center'});
+            return 'Located ' + target.label + ' · peak picks unchanged.';
         },
         syncSelection: function (ids, path) {
             window._hvsrSelection = {
@@ -1719,11 +1916,12 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
         }
     });
     document.addEventListener('click', e => {
-        if (e.target.closest?.('#inspectwell'))
+        if (e.target.closest?.('#inspectwell')) {
+            hvsrOpenWorkspace(document.getElementById('spectrum'));
             setTimeout(() => document.getElementById('spectrum')?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'center'
+                behavior: 'smooth', block: 'center'
             }), 150);
+        }
     });
 })();
         </script>
@@ -1734,6 +1932,8 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
 # Shared local server state: imported datasets, raster previews and caches. Dash stores separately hold interactive project values.
 state = {
     'db': None,
+    'boreholes': None,
+    'aoi_cache': None,
     'curves': {},
     'rasters': {},
     'previews': {},
@@ -1786,7 +1986,7 @@ def text(id, v=''):
 
 # Common Plotly graph configuration used throughout the workspace.
 def graph(id):
-    return dcc.Graph(id=id, config={'displaylogo': False, 'scrollZoom': True})
+    return dcc.Graph(id=id, config={'displaylogo': False, 'scrollZoom': True, 'responsive': True})
 
 # Build Dash tables with shared styling; callers can override pagination, sorting and other
 # options.
@@ -1812,13 +2012,88 @@ def options(pairs):
 
 # Wrap each workspace in a consistently styled container.
 def panel(title, children):
-    return html.Div([html.H3(title), *children], className='panel')
+    # Native disclosure keeps all Dash inputs mounted and preserves their values.
+    # Main workspaces start expanded; closing a workspace only hides its contents.
+    return html.Details([
+        html.Summary(title, className='workspace-title'),
+        html.Div(children, className='workspace-content')
+    ], className='panel workspace-panel', open=True)
+
+
+def control_group(title, children, opened=False, class_name='section-control-group'):
+    """Independent disclosure for display options; never recreate input IDs."""
+    return html.Details([html.Summary(title), *children], open=opened, className=class_name)
+
+
+def default_workbook(stem, preferred='.xlsx'):
+    """Discover either Excel format at the standard local path; explicit paths still win."""
+    folder = ROOT / 'data'
+    alternate = '.xls' if preferred == '.xlsx' else '.xlsx'
+    for suffix in (preferred, alternate):
+        path = folder / (stem + suffix)
+        if path.is_file():
+            return str(path)
+    return str(folder / (stem + preferred))
 # Declare the workspace and all component IDs referenced by callbacks below.
+# Individual display layers; legacy project 'refs' is expanded on restore.
+SECTION_LAYER_OPTIONS = [
+    ('Normal H/V traces', 'normal'),
+    ('Active calibration H/V traces', 'active'),
+    ('Inactive calibration H/V traces', 'inactive'),
+    ('Station baselines', 'baselines'),
+    ('DEM / ground surface', 'dem'),
+    ('Draft bedrock / drift reference', 'draft'),
+    ('Reported well depth', 'well'),
+    ('Interpreted bedrock', 'horizon'),
+    ('Database peak markers', 'database-peaks'),
+    ('Interpreted peak markers', 'interpreted-peaks'),
+    ('Detected peak markers', 'candidates'),
+    ('Peak-to-station guides', 'ties'),
+    ('Station ID labels', 'labels'),
+    ('Hide Poor / Redo / Bad', 'hide'),
+    ('Cross-section legend', 'legend'),
+]
+SECTION_LAYER_DEFAULTS = [k for _, k in SECTION_LAYER_OPTIONS if k not in ('candidates', 'labels', 'hide')]
+
+
+BOREHOLE_SOURCE_FLAGS = [('Show MGS boreholes', 'mgs'), ('Show Wellogic boreholes', 'wellogic')]
+BOREHOLE_SOURCE_DEFAULTS = ['mgs', 'wellogic']
+
+
+def visible_borehole_sources(flags):
+    """Visibility only; never remove data or alter the calibration fit."""
+    flags = set(flags or [])
+    return tuple(source for source, flag in [('MGS', 'mgs'), ('Wellogic', 'wellogic')] if flag in flags)
+
+
+def migrate_borehole_flags(project):
+    """Translate legacy master switches; preserve explicitly hidden sources in new saves."""
+    project.setdefault('bh-flags', ['show', 'legend', 'paired'])
+    project.setdefault('bh-map-flags', ['map'])
+    for field, legacy in [('bh-flags', 'show'), ('bh-map-flags', 'map')]:
+        values = project[field]
+        if not isinstance(values, list):
+            continue  # Existing project validator reports the invalid type.
+        if legacy in values:
+            project[field] = list(dict.fromkeys([v for v in values if v != legacy] + BOREHOLE_SOURCE_DEFAULTS))
+    return project
+
+
+def expanded_layers(flags):
+    """Convert old all-reference toggle without re-enabling layers in new projects."""
+    layers = set(flags or [])
+    if 'refs' in layers:
+        layers.remove('refs')
+        layers.update(('dem', 'draft', 'well', 'normal', 'active', 'inactive', 'baselines',
+                       'database-peaks', 'interpreted-peaks', 'ties', 'legend'))
+    return layers
+
+
 app.layout = html.Div(
     [
         # Application title and version.
         html.H1('MGS HVSR Plotter'),
-        html.P('v0.20 • Geographic cross sections and exploratory calibration'),
+        html.P('v0.28 • Geographic cross sections and exploratory calibration'),
         html.Div(
             [
                 # Project snapshots are JSON; source files remain on disk.
@@ -1841,8 +2116,8 @@ app.layout = html.Div(
                 html.Div(
                     [
                         field(
-                            'Database workbook path',
-                            text('dbpath', str(ROOT / 'data/HVSR_pts.xlsx'))
+                            'HVSR database workbook (.xls or .xlsx)',
+                            text('dbpath', default_workbook('HVSR_pts'))
                         ),
                         field(
                             'Grilla ASCII folder (recursive)',
@@ -1863,7 +2138,10 @@ app.layout = html.Div(
             dcc.Store(id=k, data=v) for k, v in [
                 ('revision', 0),
                 ('path', []),
+                ('aoi', []),
+                ('bhrev', 0),
                 ('map-click', None),
+                ('map-focus', None),
                 ('map-selection-sync', None),
                 ('map-payload', None),
                 ('rasterrev', 0),
@@ -1914,65 +2192,52 @@ app.layout = html.Div(
             open=False
         ),
         html.Div(id='rasterstatus'),
+        html.Details([
+            html.Summary('Borehole sources — locations and aggregated lithology'),
+            html.P('Use complete Excel exports (.xls or .xlsx) for either or both databases. Wellogic requires its existing aggregate lithology column. Clear both paths to disable a source. Only linked valid intervals inside the AOI and corridor are plotted; source files are read-only.'),
+            html.Div([
+                field('MGS borehole locations (.xls or .xlsx)', text('bh-loc-path', default_workbook('BH_Loc', '.xls'))),
+                field('MGS borehole lithology (.xls or .xlsx)', text('bh-lith-path', default_workbook('BH_Lith', '.xls'))),
+                field('Wellogic locations (.xls or .xlsx)', text('well-loc-path', default_workbook('Wellogic_Loc'))),
+                field('Wellogic lithology (.xls or .xlsx)', text('well-lith-path', default_workbook('Wellogic_Lith'))),
+                html.Button('Load / refresh boreholes', id='load-boreholes', n_clicks=0),
+                html.Button('Download join QA', id='download-bh-qa', n_clicks=0),
+                dcc.Download(id='bh-qa-download')
+            ], className='paths'),
+            html.Div(id='bhstatus', className='muted')
+        ], className='settings', open=False),
         html.Div(
             [
                 panel(
                     # Geographic selection, manual ordering and station inspection workspace.
                     'Map and transect',
                     [
-                        html.Div(
-                            [
-                                field(
-                                    'Corridor half-width (km, each side)',
-                                    num('corridor', 2, 0.25, 0)
-                                ),
-                                field(
-                                    'Horizontal spacing',
-                                    dcc.Dropdown(
-                                        id='spacing',
-                                        options=options([('Equal station spacing', 'equal')]),
-                                        value='equal',
-                                        clearable=False
-                                    )
-                                ),
-                                field(
-                                    'Distance units',
-                                    dcc.Dropdown(
-                                        id='distance-units',
-                                        options=options([('Miles', 'mi'), ('Feet', 'ft')]),
-                                        value='mi',
-                                        clearable=False,
-                                        disabled=True
-                                    )
-                                )
-                            ],
-                            className='controls'
-                        ),
+                        control_group('Map & transect options', [
+                            html.Div([field('Corridor half-width (km, each side)',
+                                            num('corridor', 2, 0.25, 0))], className='controls'),
+                            dcc.Checklist(id='bh-map-flags', options=options(BOREHOLE_SOURCE_FLAGS),
+                                          value=BOREHOLE_SOURCE_DEFAULTS.copy(), inline=True)
+                        ], opened=True),
+                        html.Div('Draw a mapping area (AOI) polygon, then draw a transect or select stations. No map or section points are shown until an AOI is defined.', className='workflow'),
                         html.Div(id='draw-toolbar'),
-                        html.Div(id='map-layer-toolbar', className='map-layer-toolbar'),
+                        control_group('Basemap & raster display', [
+                            html.Div(id='map-layer-toolbar', className='map-layer-toolbar')
+                        ], opened=True),
                         html.Div('Loading map…', id='leaflet-map'),
                         html.Div(id='raster-legend'),
                         html.Div(
                             [
-                                html.Span([html.B('● ', style={'color': '#157b9e'}), 'HVSR']),
-                                html.Span([html.B('● ', style={'color': '#84939f'}), 'No spectrum']),
-                                html.Span(
-                                    [
-                                        html.B('▲ ', style={'color': '#5d2683'}),
-                                        'Calibration well station'
-                                    ]
-                                ),
-                                html.Span(
-                                    [
-                                        html.B('▲ ', style={'color': '#22944c'}),
-                                        'Used in live equation'
-                                    ]
-                                ),
+                                html.Span([html.B('▲ ', style={'color': '#22944c'}), 'Live calibration']),
+                                html.Span([html.B('◆ ', style={'color': '#5d2683'}), 'Calibration not used']),
+                                html.Span([html.B('● ', style={'color': '#157b9e'}), 'HVSR (gray = no spectrum)']),
+                                html.Span([html.B('■ ', style={'color': '#b17b3f'}), 'MGS borehole']),
+                                html.Span([html.B('✚ ', style={'color': '#087e79'}), 'Wellogic borehole']),
                                 html.Span([html.Span(className='selected-key'), 'In cross section'])
                             ],
                             className='map-key'
                         ),
                         html.Div(id='map-error', className='muted'),
+                        html.Div(id='map-focus-status', className='muted'),
                         html.Div(id='mapstatus', className='muted'),
                         html.Details(
                             [
@@ -2013,7 +2278,8 @@ app.layout = html.Div(
                     'Station spectrum',
                     [
                         field('Inspect station', dcc.Dropdown(id='station')),
-                        dcc.Checklist(
+                        html.Button('Show on map', id='spectrum-locate', n_clicks=0),
+                        control_group('Spectrum display options', [dcc.Checklist(
                             id='spectrum-flags',
                             options=options(
                                 [
@@ -2023,7 +2289,7 @@ app.layout = html.Div(
                             ),
                             value=['guides'],
                             inline=True
-                        ),
+                        )]),
                         graph('spectrum'),
                         html.Div(id='pickstatus', className='workflow'),
                         html.Div(id='peak-bubbles'),
@@ -2040,129 +2306,91 @@ app.layout = html.Div(
             # Equation coefficients, vertical axis, amplitude scaling and reference controls.
             'Cross section',
             [
-                html.Div(
-                    [
-                        dcc.Checklist(
-                            id='custom-equation',
-                            options=options([(' Custom Equation', 'custom')]),
-                            value=[],
-                            inline=True
-                        ),
-                        field(
-                            'Coefficient a (ft at 1 Hz)',
-                            html.Div(
-                                [
+                # One master disclosure hides all options without hiding the graph.
+                control_group('Cross-section options', [
+                    # Keep calibration, axis, and trace styling in separate readable groups.
+                    html.Div([
+                        control_group('Calibration equation', [
+                            html.Div([
+                                dcc.Checklist(id='custom-equation',
+                                    options=options([(' Custom Equation', 'custom')]),
+                                    value=[], inline=True),
+                                field('Coefficient a (ft at 1 Hz)', html.Div([
                                     num('a', 488.28917, 0.01, 1),
                                     slider('a-slider', 488.28917, 1, 2000, 0.01, True)
-                                ]
-                            )
-                        ),
-                        field(
-                            'Exponent b',
-                            html.Div(
-                                [
+                                ])),
+                                field('Exponent b', html.Div([
                                     num('b', -1, 0.01, -4, -0.001),
                                     slider('b-slider', -1, -4, -0.001, 0.001, True)
-                                ]
-                            )
-                        ),
-                        field(
-                            'Vertical axis',
-                            dcc.Dropdown(
-                                id='mode',
-                                options=options(
-                                    [
+                                ]))
+                            ], className='section-control-grid calibration-controls')
+                        ]),
+                        control_group('Axes & spacing', [
+                            html.Div([
+                                field('Horizontal spacing', dcc.Dropdown(
+                                    id='spacing', options=options([('Equal station spacing', 'equal')]),
+                                    value='equal', clearable=False)),
+                                field('Distance units', dcc.Dropdown(
+                                    id='distance-units', options=options([('Miles', 'mi'), ('Feet', 'ft')]),
+                                    value='mi', clearable=False, disabled=True)),
+                                field('Vertical axis', dcc.Dropdown(
+                                    id='mode', options=options([
                                         ('Calculated elevation (ft)', 'elevation'),
-                                        ('Calculated depth (ft)', 'depth'),
-                                        ('Frequency (Hz)', 'frequency')
-                                    ]
-                                ),
-                                value='elevation',
-                                clearable=False
-                            )
-                        ),
-                        field(
-                            'Trace alignment',
-                            dcc.Dropdown(
-                                id='alignment',
-                                options=options(
-                                    [
-                                        ('Selected peak-centered', 'peak'),
-                                        ('Station-centered', 'station')
-                                    ]
-                                ),
-                                value='peak',
-                                clearable=False
-                            )
-                        ),
-                        field(
-                            'Amplitude scale (×)',
-                            html.Div(
-                                [
+                                        ('Calculated depth (ft)', 'depth'), ('Frequency (Hz)', 'frequency')
+                                    ]), value='elevation', clearable=False)),
+                                field('Y min (Auto if blank)', dcc.Input(
+                                    id='y-min', type='number', placeholder='Auto', value=None,
+                                    debounce=True, step='any')),
+                                field('Y max (Auto if blank)', dcc.Input(
+                                    id='y-max', type='number', placeholder='Auto', value=None,
+                                    debounce=True, step='any'))
+                            ], className='section-control-grid axis-controls'),
+                            html.Small('Y limits use the selected vertical units; leave blank for Auto.', className='muted')
+                        ]),
+                        control_group('Trace & reference styling', [
+                            html.Div([
+                                field('Trace alignment', dcc.Dropdown(
+                                    id='alignment', options=options([
+                                        ('Selected peak-centered', 'peak'), ('Station-centered', 'station')
+                                    ]), value='peak', clearable=False)),
+                                field('Amplitude scale (×)', html.Div([
                                     num('width', 0.25, 0.05, 0.01, 3),
                                     slider('width-slider', 0.25, 0.01, 3, 0.01)
-                                ]
-                            )
-                        ),
-                        field(
-                            'Reference bar width (×)',
-                            html.Div(
-                                [
+                                ])),
+                                field('Reference bar width (×)', html.Div([
                                     num('bar-width', 0.3, 0.05, 0.05, 2),
                                     slider('bar-width-slider', 0.3, 0.05, 2, 0.01)
-                                ]
-                            )
-                        )
-                    ],
-                    className='equation-controls'
-                ),
-                html.Div(
-                    [
-                        field(
-                            'Y min (Auto if blank)',
-                            dcc.Input(
-                                id='y-min',
-                                type='number',
-                                placeholder='Auto',
-                                value=None,
-                                debounce=True,
-                                step='any'
-                            )
-                        ),
-                        field(
-                            'Y max (Auto if blank)',
-                            dcc.Input(
-                                id='y-max',
-                                type='number',
-                                placeholder='Auto',
-                                value=None,
-                                debounce=True,
-                                step='any'
-                            )
-                        ),
-                        html.Span(
-                            'Limits use current vertical axis units (ft or Hz). Clear either field to auto-scale.',
-                            className='muted'
-                        )
-                    ],
-                    className='controls',
-                    style={'justifyContent': 'flex-start', 'alignItems': 'end'},
-                    id='y-limit-controls'
-                ),
-                dcc.Checklist(
-                    id='flags',
-                    options=options(
-                        [
-                            (' Hide Poor / Redo / Bad', 'hide'),
-                            (' Show reference profiles / station bars', 'refs'),
-                            (' Show detected peaks on cross section', 'candidates'),
-                            (' Show station labels', 'labels'),
-                            (' Show interpreted bedrock', 'horizon')
-                        ]
-                    ),
-                    value=['refs', 'horizon'],
-                    inline=True
-                ),
+                                ]))
+                            ], className='section-control-grid')
+                        ])
+                    ], className='section-control-groups'),
+                    html.Details([
+                        html.Summary('Cross-section layers & labels'),
+                        html.Div([
+                            html.Div([
+                                dcc.Checklist(id='flags', options=options(SECTION_LAYER_OPTIONS), value=SECTION_LAYER_DEFAULTS)
+                            ]),
+                            html.Div([
+                                html.Strong('Borehole lithology'),
+                                dcc.Checklist(id='bh-flags', options=options(BOREHOLE_SOURCE_FLAGS + [
+                                    ('Calibration wells only (drawn section)', 'calibration'),
+                                    ('Calibration logs in equal spacing', 'paired'),
+                                    ('Borehole ID labels', 'labels'),
+                                    ('Lithology legend', 'legend')
+                                ]), value=BOREHOLE_SOURCE_DEFAULTS + ['legend', 'paired']),
+                                field('Borehole stick width (pixels)', num('bh-width', 9, 1, 2, 25))
+                            ])
+                        ], className='layer-columns'),
+                        html.P('True distance: logs use actual projected locations. Equal spacing: linked calibration logs appear just left of their stations. Logs require elevation or depth mode. Visibility never changes selections, picks, calibration or export.', className='muted')
+                    ], open=False, className='section-layers'),
+                    control_group('Cross-section click action', [
+                        dcc.RadioItems(id='section-action', options=options([
+                            ('Select peak', 'pick'), ('Show on map', 'locate')
+                        ]), value='pick', inline=True),
+                        html.Span('Show on map locates a station or borehole without editing its peak.', className='muted'),
+                        html.Div(id='section-locate-status', className='muted')
+                    ], opened=True, class_name='section-control-group section-action-group'),
+                ], opened=False, class_name='section-control-group section-options'),
                 html.Div(id='equation', className='workflow'),
                 html.Div(graph('section'), className='section-wrap'),
                 html.Div(id='sectionstatus')
@@ -2321,6 +2549,73 @@ def station_options(db, curves):
         ]
     )
 
+def scoped_db(db, aoi):
+    key = (id(db), tuple(tuple(v) for v in (aoi or [])))
+    cached = state.get('aoi_cache')
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    try:
+        subset = filter_stations(db, aoi)
+    except (ValueError, TypeError):
+        subset = db.iloc[:0].copy()
+    subset.attrs.update(db.attrs)
+    state['aoi_cache'] = (key, subset)
+    return subset
+
+
+@app.callback(
+    Output('station', 'options'), Output('general', 'options'),
+    Input('revision', 'data'), Input('aoi', 'data')
+)
+def scope_options(rev, aoi):
+    db = state['db']
+    opt = station_options(scoped_db(db, aoi), state['curves']) if db is not None else []
+    return opt, opt
+
+
+@app.callback(
+    Output('bhrev', 'data'), Output('bhstatus', 'children'),
+    Input('aoi', 'data'), Input('load-boreholes', 'n_clicks'),
+    Input('bh-loc-path', 'value'), Input('bh-lith-path', 'value'),
+    Input('well-loc-path', 'value'), Input('well-lith-path', 'value'),
+    State('bhrev', 'data')
+)
+def refresh_boreholes(aoi, _, loc, lith, well_loc, well_lith, rev):
+    # Only read the full Excel exports after a valid AOI exists. Cached by source signature.
+    state['boreholes'] = None
+    try:
+        if polygon(aoi) is None:
+            return (rev or 0) + 1, 'Draw a mapping area to load borehole logs.'
+        bh, messages = load_borehole_sources(loc, lith, well_loc, well_lith)
+        state['boreholes'] = bh
+        source_status = ' | '.join(messages)
+        if bh is None:
+            return (rev or 0) + 1, source_status + ' HVSR remains available.'
+        r = bh.report
+        counts = bh.scope(aoi).source.value_counts()
+        source_counts = ', '.join(f'{name}: {count:,}' for name, count in counts.items())
+        return (rev or 0) + 1, (
+            f"{source_status} | {len(bh.scope(aoi)):,} linked log locations in AOI ({source_counts or 'none'}); {r['linked_holes']:,} linked in source files; "
+            f"{r['linked_intervals']:,} valid located intervals. "
+            f"QA: {r['ambiguous_intervals']:,} ambiguous and {r['unmatched_intervals']:,} unmatched intervals excluded; "
+            f"{r['unlocated_intervals']:,} unlocated; {r['invalid_depth_intervals']:,} invalid depth intervals excluded; "
+            f"{r['unclassified_intervals']:,} blank aggregate classes; {r['overlapping_holes']:,} overlapping logs; "
+            f"{r['missing_dem_holes']:,} linked logs missing DEM elevation (raster/log elevation fallback)."
+        )
+    except Exception as e:
+        return (rev or 0) + 1, f'Borehole data not loaded: {e}. HVSR remains available.'
+
+
+@app.callback(Output('bh-qa-download', 'data'), Input('download-bh-qa', 'n_clicks'), prevent_initial_call=True)
+def download_bh_qa(_):
+    bh = state.get('boreholes')
+    if bh is None:
+        return no_update
+    columns = ['Source', 'Borehole ID', 'County', 'Reason', 'Intervals', 'Lithology OBJECTIDs', 'Candidate location OBJECTIDs']
+    frame = pd.DataFrame(bh.join_issues, columns=columns)
+    return dict(content=frame.to_csv(index=False), filename='BH_join_QA.csv', type='text/csv')
+
+
 # Reuse spatial selection while database identity, geometry, corridor and station order are
 # unchanged.
 def cached_section(db, vertices, w, ordered, order_mode='alphabetical'):
@@ -2370,9 +2665,7 @@ def raster_image(kind, version):
     Output('revision', 'data'),
     Output('status', 'children'),
     Output('issues', 'children'),
-    Output('station', 'options'),
     Output('station', 'value'),
-    Output('general', 'options'),
     Output('general', 'value'),
     Output('welltable', 'selected_rows'),
     Output('picks', 'data'),
@@ -2380,9 +2673,10 @@ def raster_image(kind, version):
     Input('refresh', 'n_clicks'),
     State('dbpath', 'value'),
     State('ascpath', 'value'),
-    State('revision', 'data')
+    State('revision', 'data'),
+    State('aoi', 'data')
 )
-def refresh(_, dbpath, ascpath, rev):
+def refresh(_, dbpath, ascpath, rev, aoi):
     try:
         db, original = read_database(dbpath, return_original=True)
         if not Path(ascpath).is_dir():
@@ -2394,32 +2688,25 @@ def refresh(_, dbpath, ascpath, rev):
             curves=curves,
             profile_cache=None,
             selection_cache=None,
+            aoi_cache=None,
             import_report=report
         )
-        opt = station_options(db, curves)
-        loaded = [i for i in alphabetical_ids(list(db.index)) if i in curves]
         wells = calibration_wells(db)
-        wo = options(
-            [
-                (f'{i} • {r.DEPTH2BDRK:g} ft • {r.DATA_QUALITY}', i) for i, r in wells.iterrows()
-            ]
-        )
-        general = alphabetical_ids(list(db.index))
+        general = alphabetical_ids(list(scoped_db(db, aoi).index))
+        loaded = [i for i in general if i in curves]
         selected = [n for n, (i, r) in enumerate(wells.iterrows()) if usable_well(i, r, curves, {})]
         return (
             rev + 1,
             import_status(db, report),
             '\n'.join(issues) or 'No import issues.',
-            opt,
-            loaded[0] if loaded else general[0],
-            opt,
+            loaded[0] if loaded else (general[0] if general else None),
             general,
             selected,
             {},
             'alphabetical'
         )
     except Exception as e:
-        return (no_update, f'Import failed: {e}', str(e), *[no_update] * 7)
+        return (no_update, f'Import failed: {e}', str(e), *[no_update] * 5)
 
 # Load available raster previews independently, collecting failures without discarding successful
 # layers.
@@ -2552,7 +2839,8 @@ def inspect(data, _, cell, rows):
     Input('fit-result', 'data'),
     Input('custom-equation', 'value'),
     Input('map-preferences', 'data'),
-    Input('order-mode', 'value')
+    Input('order-mode', 'value'),
+    Input('aoi', 'data'), Input('bhrev', 'data'), Input('bh-map-flags', 'value')
 )
 def map_payload(
     rev,
@@ -2564,12 +2852,30 @@ def map_payload(
     result,
     custom,
     prefs,
-    order_mode='alphabetical'
+    order_mode='alphabetical', aoi=None, bhrev=0, bh_map_flags=None
 ):
-    db = state['db']
-    if db is None or w is None or w < 0:
-        return (no_update, 'Check corridor width.')
+    full_db = state['db']
+    area_error = ''
+    try:
+        area = polygon(aoi)
+    except (ValueError, TypeError) as e:
+        area, area_error = None, str(e)
+    if area is None:
+        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=[], boreholes=[], revision=rev, rasters=state['rastermeta'], preferences=prefs or {}), area_error or 'Draw a mapping area (AOI) before selecting stations or drawing a transect.')
+    if full_db is None or w is None or w < 0:
+        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=aoi, boreholes=[], revision=rev, rasters=state['rastermeta'], preferences=prefs or {}), 'Load HVSR data and check corridor width.')
+    db = scoped_db(full_db, aoi)
     sec, line = cached_section(db, vertices, w, ordered, order_mode)
+    bh = state.get('boreholes')
+    holes = []
+    map_sources = visible_borehole_sources(bh_map_flags)
+    if bh is not None and map_sources:
+        area_holes = bh.scope(aoi)
+        area_holes = area_holes.loc[area_holes.source.isin(map_sources)]
+        holes = [dict(id=str(r.id), source=str(r.source), lat=float(r.lat), lon=float(r.lon))
+                 for _, r in area_holes.iterrows()]
+
+    active_calibration = live_calibration_ids(result, approved, custom)
     stations = [
         {
             'id': i,
@@ -2578,17 +2884,15 @@ def map_payload(
             'loaded': i in state['curves'],
             'quality': r.DATA_QUALITY,
             'well': bool(r.DEPTH2BDRK > 0),
-            'active': bool(
-                'custom' not in (custom or []) and result and ('error' not in result) and (
-                    i in (approved or {})
-                )
-            )
+            'active': i in active_calibration
         } for i, r in db.iterrows() if np.isfinite(r.x + r.y)
     ]
     return (
         dict(
             stations=stations,
-            general=section_ids(ordered, order_mode),
+            general=[i for i in section_ids(ordered, order_mode) if i in db.index],
+            aoi=aoi,
+            boreholes=holes,
             all_ids=alphabetical_ids(list(db.index)),
             selected=sec.index.tolist(),
             corridor=corridor_geojson(db, line, w),
@@ -2597,7 +2901,7 @@ def map_payload(
             rasters=state['rastermeta'],
             preferences=prefs or {}
         ),
-        f'{len(sec)} selected stations • ' + (
+        f'{len(db)} HVSR stations in AOI; {len(holes)} displayed borehole locations; {len(sec)} selected stations • ' + (
             f'{line.length / 1609.344:.2f} mi drawn path; corridor ±{w:g} km' if line is not None else 'General transect; ' + (
                 'custom station order' if order_mode == 'custom' else 'alphabetical station order'
             )
@@ -2631,9 +2935,10 @@ def valid(a, b):
     Input({'type': 'peak-choice', 'station': ALL}, 'value'),
     State('station', 'value'),
     State('picks', 'data'),
+    State('section-action', 'value'),
     prevent_initial_call=True
 )
-def pick(sc, cs, choices, i, picks):
+def pick(sc, cs, choices, i, picks, section_action='pick'):
     picks = dict(picks or {})
     trigger = ctx.triggered_id
     if isinstance(trigger, dict) and trigger.get('type') == 'peak-choice':
@@ -2651,6 +2956,8 @@ def pick(sc, cs, choices, i, picks):
         if i in picks and np.isclose(picks[i], f, rtol=0, atol=1e-09):
             return no_update
     elif trigger in ('spectrum', 'section'):
+        if trigger == 'section' and section_action != 'pick':
+            return no_update
         click = sc if trigger == 'spectrum' else cs
         data = click['points'][0].get('customdata') if click else None
         if not isinstance(data, list) or len(data) != 3 or data[2] != 'pick':
@@ -2662,6 +2969,59 @@ def pick(sc, cs, choices, i, picks):
         return no_update
     picks[i] = float(f)
     return picks
+
+# Location lookup is separate from the peak-writing callback. No selection, fit or pick changes.
+@app.callback(
+    Output('map-focus', 'data'), Output('section-locate-status', 'children'),
+    Input('spectrum-locate', 'n_clicks'), Input('section', 'clickData'),
+    State('section-action', 'value'), State('station', 'value'), State('aoi', 'data'),
+    prevent_initial_call=True
+)
+def locate_on_map(_, click, action, station, aoi):
+    trigger = ctx.triggered_id
+    data = None
+    if trigger == 'section':
+        if action != 'locate':
+            return no_update, no_update
+        data = ((click or {}).get('points') or [{}])[0].get('customdata')
+        if not isinstance(data, (list, tuple)) or len(data) != 3 or data[2] not in ('pick', 'locate', 'borehole'):
+            return no_update, 'Click an HVSR curve, peak, station reference bar or borehole interval.'
+        station = data[0]
+    elif trigger != 'spectrum-locate':
+        return no_update, no_update
+    db = state['db']
+    try:
+        area = polygon(aoi)
+        if area is None:
+            return no_update, 'Draw a mapping area before locating a point.'
+        if data is not None and data[2] == 'borehole':
+            bh = state.get('boreholes')
+            if bh is None or data[1] is None:
+                return no_update, 'Borehole source is not loaded.'
+            scoped = bh.scope(aoi)
+            key = int(data[1])
+            if key not in scoped.index or str(scoped.loc[key, 'id']) != str(station):
+                return no_update, 'Borehole no longer matches the current mapping area.'
+            r = scoped.loc[key]
+            lat, lon, label = float(r.lat), float(r.lon), str(r.source) + ' borehole: ' + str(r.id)
+        else:
+            if db is None or station not in scoped_db(db, aoi).index:
+                return no_update, 'Station is not in the current mapping area.'
+            r = db.loc[station]
+            lat, lon, label = float(r.esrignss_latitude), float(r.esrignss_longitude), str(station)
+        if not np.isfinite(lat + lon):
+            return no_update, 'Point has no usable coordinates.'
+        return dict(lat=lat, lon=lon, label=label, nonce=time.time_ns()), 'Located ' + label
+    except (ValueError, TypeError, KeyError) as e:
+        return no_update, 'Cannot locate point: ' + str(e)
+
+
+app.clientside_callback(
+    ClientsideFunction(namespace='hvsr', function_name='focusPoint'),
+    Output('map-focus-status', 'children'), Input('map-focus', 'data'),
+    prevent_initial_call=True
+)
+
 
 # Build radio options for database, detected and interpreted peaks; calculate comparison metrics
 # using the current equation.
@@ -2868,7 +3228,8 @@ def render_spectrum(rev, i, a, b, picks, sflags):
     Input('custom-equation', 'value'),
     Input('y-min', 'value'),
     Input('y-max', 'value'),
-    Input('order-mode', 'value')
+    Input('order-mode', 'value'),
+    Input('aoi', 'data'), Input('bhrev', 'data'), Input('bh-flags', 'value'), Input('bh-width', 'value')
 )
 def render(
     rev,
@@ -2891,11 +3252,11 @@ def render(
     custom,
     y_min=None,
     y_max=None,
-    order_mode='alphabetical'
+    order_mode='alphabetical', aoi=None, bhrev=0, bh_flags=None, bh_width=9
 ):
     db = state['db']
     curves = state['curves']
-    flags = flags or []
+    flags = expanded_layers(flags)
     if db is None or not valid(a, b) or w is None or (w < 0) or (width is None) or (width <= 0) or (
         bar_width is None
     ) or (not 0.05 <= bar_width <= 2):
@@ -2904,12 +3265,17 @@ def render(
         validate_y_limits(mode, y_min, y_max)
     except ValueError as e:
         return (no_update, str(e), no_update)
-    sec, line = cached_section(db, vertices, w, ordered, order_mode)
+    try:
+        area = polygon(aoi)
+    except (ValueError, TypeError):
+        area = None
+    subset = scoped_db(db, aoi)
+    sec, line = cached_section(subset, vertices if area is not None else [], w, ordered, order_mode)
     prof = None
     err = ''
     spacing = spacing if line is not None else 'equal'
     # Sample the raster centerline only for true-distance sections with references enabled.
-    if line is not None and spacing == 'distance' and state['rasters'] and ('refs' in flags):
+    if line is not None and spacing == 'distance' and state['rasters'] and bool({'dem', 'draft'} & flags):
         key = (tuple((tuple(p) for p in vertices)), rev, rr)
         try:
             if state['profile_cache'] is None or state['profile_cache'][0] != key:
@@ -2917,8 +3283,57 @@ def render(
             prof = state['profile_cache'][1]
         except Exception as e:
             err = f' Raster profile failed: {e}'
-    count = sum((j in curves for j in visible_section(sec, 'hide' in flags).index))
     active_calibration = live_calibration_ids(result, approved, custom)
+    calibration_ids = set(calibration_wells(db).index)
+    count = sum(j in curves and ('active' if j in active_calibration else 'inactive' if j in calibration_ids else 'normal') in flags
+                for j in visible_section(sec, 'hide' in flags).index)
+    bh_flags = bh_flags or []
+    section_sources = visible_borehole_sources(bh_flags)
+    logs = []
+    bh_note = ' Draw a mapping area on the map first.' if area is None else ''
+    bh = state.get('boreholes')
+    if section_sources and bh is not None and area is not None:
+        if mode == 'frequency':
+            bh_note = ' Borehole sticks require an elevation/depth axis.'
+        elif spacing == 'equal' and 'paired' not in bh_flags:
+            bh_note = ' Calibration logs in equal spacing are hidden.'
+        else:
+            try:
+                if spacing == 'equal':
+                    # Only selected, visible calibration stations have an interpretable schematic log position.
+                    selected_controls = visible_section(sec, 'hide' in flags)
+                    selected_controls = selected_controls.loc[selected_controls.DEPTH2BDRK > 0]
+                    logs, missing_elev, unmatched_controls = bh.paired_section(
+                        db, selected_controls, aoi, state['rasters'].get('surface'), state['factor'],
+                        sources=section_sources
+                    )
+                else:
+                    logs, missing_elev, unmatched_controls = bh.section(
+                        db, vertices, line, w, aoi, 'calibration' in bh_flags,
+                        list(calibration_wells(db).index), state['rasters'].get('surface'), state['factor'],
+                        sources=section_sources
+                    )
+                drawn_logs = [r for r in logs if mode == 'depth' or np.isfinite(r['elev'])]
+                fallback = sum(r['elev_source'].startswith('Reported log') for r in drawn_logs)
+                mgs_count = sum(r['source'] == 'MGS' for r in drawn_logs)
+                well_count = sum(r['source'] == 'Wellogic' for r in drawn_logs)
+                bh_note = f' {len(drawn_logs)} borehole logs shown ({mgs_count} MGS, {well_count} Wellogic; {sum(len(r["intervals"]) for r in drawn_logs)} intervals).'
+                if spacing == 'equal' and drawn_logs:
+                    bh_note += ' Linked calibration logs are offset left of their stations; horizontal positions are schematic.'
+                if mode == 'elevation' and missing_elev:
+                    bh_note += f' {missing_elev} logs omitted: no usable surface elevation; load a DEM or use depth mode.'
+                if mode == 'elevation' and fallback:
+                    bh_note += f' {fallback} logs use reported elevation (datum unverified).'
+                overlap_count = sum(r.get('overlap', False) for r in drawn_logs)
+                if overlap_count:
+                    bh_note += f' {overlap_count} displayed logs contain overlapping source intervals.'
+                if unmatched_controls:
+                    bh_note += ' Calibration IDs without a unique linked log in the enabled sources/AOI: ' + ', '.join(unmatched_controls) + '.'
+            except Exception as e:
+                logs = []
+                bh_note = f' Borehole section failed: {e}'
+    elif section_sources and area is not None:
+        bh_note = ' Borehole sources not loaded; see Borehole sources status.'
     return (
         cross_section(
             sec,
@@ -2931,7 +3346,7 @@ def render(
             None,
             width,
             'hide' in flags,
-            'refs' in flags,
+            bool({'dem', 'draft', 'well'} & flags),
             spacing,
             prof,
             'candidates' in flags,
@@ -2943,17 +3358,22 @@ def render(
             alignment,
             active_calibration,
             y_min,
-            y_max
+            y_max,
+            boreholes=logs, borehole_width=bh_width or 9,
+            borehole_labels='labels' in bh_flags, lithology_legend='legend' in bh_flags,
+            calibration_ids=set(calibration_wells(db).index),
+            layer_flags=flags,
+            section_revision=(rev, tuple(tuple(v) for v in (aoi or [])), tuple(tuple(v) for v in (vertices or [])), tuple(sec.index))
         ),
         f'{len(sec)} selected; {count} spectra shown (full usable frequency range). ' + (
-            'Continuous profiles follow the drawn centerline, not off-line station locations.' if prof else 'Station reference bars; no continuous raster profile in this mode.' if spacing == 'equal' and 'refs' in flags else 'No continuous raster profile displayed.'
+            'Continuous profiles follow the drawn centerline, not off-line station locations.' if prof else 'Station reference bars; no continuous raster profile in this mode.' if spacing == 'equal' and bool({'dem','draft','well'} & flags) else 'No continuous raster profile displayed.'
         ) + (
             ' Red HVSR horizon uses true station positions; breaks at missing displayed picks; no extrapolation.' if line is not None and spacing == 'distance' and (
                 'horizon' in flags
             ) and (mode != 'frequency') else ''
         ) + (
             ' Selected peaks anchored at station locations; unpicked traces use H/V=1.' if alignment == 'peak' else ' Station-centered curves use H/V=1 as baseline.'
-        ) + err,
+        ) + err + bh_note,
         (
             'Custom equation. ' if (result or {}).get('custom') else 'No valid live fit; last coefficients for reference only. ' if not result or 'error' in result else 'Live well fit. '
         ) + f'Calculated depth = {a:.3f} × frequency ^ {b:.4f}; calculated elevation = station DEM − calculated depth. Draft raster is a guide; nearby well depth is an independent reported control. Equation is exploratory until validated.'
@@ -3291,7 +3711,7 @@ def td(rows):
     Input('general', 'value'),
     Input('corridor', 'value'),
     Input('flags', 'value'),
-    Input('order-mode', 'value')
+    Input('order-mode', 'value'), Input('aoi', 'data')
 )
 def show_review(
     picks,
@@ -3304,7 +3724,7 @@ def show_review(
     ordered,
     w,
     flags,
-    order_mode='alphabetical'
+    order_mode='alphabetical', aoi=None
 ):
     db = state['db']
     if db is None or not valid(a, b):
@@ -3313,7 +3733,7 @@ def show_review(
         review_ids = []
         msg = 'Enter a valid corridor half-width to review the current selection.'
     else:
-        sec, line = cached_section(db, vertices, w, ordered, order_mode)
+        sec, line = cached_section(scoped_db(db, aoi), vertices if aoi else [], w, ordered, order_mode)
         review_ids = list(visible_section(sec, 'hide' in (flags or [])).index)
         msg = (
             f"{len(review_ids)} stations in current cross-section selection ("
@@ -3467,7 +3887,15 @@ PROJECT_FIELDS = [
     ('alignment', 'value'),
     ('y-min', 'value'),
     ('y-max', 'value'),
-    ('order-mode', 'value')
+    ('order-mode', 'value'),
+    ('aoi', 'data'),
+    ('bh-loc-path', 'value'),
+    ('bh-lith-path', 'value'),
+    ('well-loc-path', 'value'),
+    ('well-lith-path', 'value'),
+    ('bh-flags', 'value'),
+    ('bh-map-flags', 'value'),
+    ('bh-width', 'value')
 ]
 
 # ============================================================================
@@ -3489,7 +3917,7 @@ def save_project(_, *values):
     project['well_ids'] = [str(wells.index[n]) for n in values[-1] or [] if 0 <= n < len(wells)]
     project['schema_version'] = 1
     project['application'] = 'MGS HVSR Plotter'
-    project['version'] = '0.20'
+    project['version'] = '0.28'
     return dict(
         content=json.dumps(project, indent=2, allow_nan=False),
         filename='MGS_HVSR_project.json',
@@ -3500,8 +3928,6 @@ RESTORE_EXTRA = [
     ('revision', 'data'),
     ('status', 'children'),
     ('issues', 'children'),
-    ('station', 'options'),
-    ('general', 'options'),
     ('welltable', 'selected_rows'),
     ('rasterrev', 'data'),
     ('rasterstatus', 'children'),
@@ -3541,6 +3967,18 @@ def restore_project(contents, rev, rr):
         project.setdefault('y-max', None)
         # Preserve legacy saved ordering.
         project.setdefault('order-mode', 'custom')
+        project.setdefault('aoi', [])
+        project.setdefault('bh-loc-path', default_workbook('BH_Loc', '.xls'))
+        project.setdefault('bh-lith-path', default_workbook('BH_Lith', '.xls'))
+        project.setdefault('well-loc-path', default_workbook('Wellogic_Loc'))
+        project.setdefault('well-lith-path', default_workbook('Wellogic_Lith'))
+        migrate_borehole_flags(project)
+        if project.get('version') not in ('0.24', '0.25', '0.26', '0.27', '0.28') and isinstance(project['bh-flags'], list) and 'paired' not in project['bh-flags']:
+            project['bh-flags'].append('paired')
+        project.setdefault('bh-width', 9)
+        polygon(project['aoi'])
+        if not isinstance(project['bh-width'], (int, float)) or not 2 <= project['bh-width'] <= 25:
+            raise ValueError('Invalid borehole stick width.')
         if project['order-mode'] not in ('alphabetical', 'custom'):
             raise ValueError('Invalid station order mode.')
         if project['alignment'] not in ('peak', 'station'):
@@ -3555,16 +3993,19 @@ def restore_project(contents, rev, rr):
             '0.17',
             '0.18',
             '0.19',
-            '0.20'
+            '0.20', '0.21', '0.22', '0.23', '0.24', '0.25', '0.26', '0.27', '0.28'
         ) and isinstance(project.get('flags'), list) and ('horizon' not in project['flags']):
             project['flags'].append('horizon')
+        if project.get('version') not in ('0.23', '0.24', '0.25', '0.26', '0.27', '0.28') and isinstance(project.get('flags'), list):
+            old_flags = set(project['flags'])
+            project['flags'] = sorted(expanded_layers(old_flags) | {'normal','active','inactive','baselines','database-peaks','interpreted-peaks','ties','legend'})
         if project['distance-units'] not in ('mi', 'ft') or not 0.05 <= float(project['bar-width']) <= 2:
             raise ValueError('Invalid distance units or reference width.')
         project['bar-width'] = float(project['bar-width'])
         for k, _ in PROJECT_FIELDS:
             if k not in project:
                 raise ValueError('Missing project field: ' + k)
-        for k in ['dbpath', 'ascpath', 'surface', 'bedrock', 'drift']:
+        for k in ['dbpath', 'ascpath', 'surface', 'bedrock', 'drift', 'bh-loc-path', 'bh-lith-path', 'well-loc-path', 'well-lith-path']:
             if not isinstance(project[k], str):
                 raise ValueError('Invalid source path: ' + k)
         if project['units'] not in ('ft', 'm') or project['spacing'] not in ('equal', 'distance') or project[
@@ -3573,9 +4014,11 @@ def restore_project(contents, rev, rr):
             raise ValueError('Invalid display settings.')
         validate_y_limits(project['mode'], project['y-min'], project['y-max'])
         for k, choices in [
-            ('flags', {'hide', 'refs', 'candidates', 'labels', 'horizon'}),
+            ('flags', {k for _, k in SECTION_LAYER_OPTIONS}),
             ('spectrum-flags', {'guides', 'detected'}),
-            ('custom-equation', {'custom'})
+            ('custom-equation', {'custom'}),
+            ('bh-flags', {'mgs', 'wellogic', 'calibration', 'paired', 'labels', 'legend'}),
+            ('bh-map-flags', {'mgs', 'wellogic'})
         ]:
             if not isinstance(project[k], list) or not set(project[k]) <= choices:
                 raise ValueError('Invalid ' + k)
@@ -3617,6 +4060,10 @@ def restore_project(contents, rev, rr):
                 (int, float)
             ) and math.isfinite(f) and (f > 0)
         }
+        # A saved AOI restricts the map and section, but never the full source export.
+        if project['aoi']:
+            in_area = filter_stations(db, project['aoi'])
+            project['general'] = [i for i in project['general'] if i in in_area.index]
         if len(path) < 2:
             project['spacing'] = 'equal'
         if project['station'] not in db.index:
@@ -3633,6 +4080,7 @@ def restore_project(contents, rev, rr):
             curves=curves,
             profile_cache=None,
             selection_cache=None,
+            aoi_cache=None,
             import_report=report
         )
         raster_rev, raster_msg = load_rasters(
@@ -3654,8 +4102,6 @@ def restore_project(contents, rev, rr):
             (rev or 0) + 1,
             status,
             '\n'.join(issues) or 'No import issues.',
-            opt,
-            opt,
             selected,
             raster_rev,
             raster_msg,
@@ -3675,5 +4121,5 @@ def restore_project(contents, rev, rr):
 # Start the local Waitress server with eight worker threads.
 if __name__ == '__main__':
     from waitress import serve
-    print('MGS HVSR Plotter v0.20 — http://127.0.0.1:8050/ (Waitress WSGI)')
+    print('MGS HVSR Plotter v0.28 — http://127.0.0.1:8050/ (Waitress WSGI)')
     serve(app.server, host='127.0.0.1', port=8050, threads=8)
