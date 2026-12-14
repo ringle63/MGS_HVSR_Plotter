@@ -1,4 +1,4 @@
-"""MGS HVSR Plotter 0.28. Run locally in PyCharm; no database writes."""
+"""MGS HVSR Plotter 0.32. Run locally in PyCharm; no database writes."""
 from pathlib import Path
 import time
 import json, base64, math
@@ -9,14 +9,14 @@ from dash import Dash, dcc, html, dash_table, Input, Output, State, ctx, no_upda
 from hvsr_data import read_database, load_spectra, eligible_quality, fit_calibration, candidates, norm
 from plots import validate_y_limits, spectrum, cross_section, visible_section, CALIBRATION_TRACE_COLOR
 from station_metrics import comparison, export_comparison
-from spatial import select_section, corridor_geojson, preview, profile, COLORS
+from spatial import select_section, corridor_geojson, preview, profile, profile_qa, COLORS
 from boreholes import load_borehole_sources, filter_stations, polygon
 # Resolve default data paths relative to the application, not the terminal working directory.
 ROOT = Path(__file__).resolve().parent
 # Configure Dash and load Leaflet from its CDN. Inline browser resources below bypass legacy asset discovery.
 app = Dash(
     __name__,
-    title='MGS HVSR Plotter v0.28',
+    title='MGS HVSR Plotter v0.32',
     include_assets_files=False,
     assets_folder=str(ROOT / '_unused_assets_v15'),
     external_scripts=['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'],
@@ -1175,6 +1175,16 @@ body {
     .shell .section-options > summary {font-size:13px;}
     .shell .section-options .section-control-groups {margin-top:0;}
     .shell .section-options > .section-action-group {margin-bottom:0;}
+    /* A locate highlight is decoration only. Never put a canvas in a high-z pane. */
+    #leaflet-map .hvsr-focus-pane,
+    #leaflet-map .hvsr-focus-pane *,
+    #leaflet-map .hvsr-focus-icon {pointer-events:none !important;}
+    .hvsr-focus-icon {background:transparent; border:0;}
+    .hvsr-focus-ring {width:28px;height:28px;border:3px solid #00a2ef;
+        border-radius:50%;box-shadow:0 0 0 1px #fff;}
+    .hvsr-focus-label {position:absolute;bottom:32px;left:50%;transform:translateX(-50%);
+        background:#fff;color:#1b2e3c;border:1px solid #9fb4c1;border-radius:3px;
+        padding:3px 6px;white-space:nowrap;font-size:11px;font-weight:600;}
     </style>
 </head>
 <body>
@@ -1233,6 +1243,11 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 map.getPane('rasterPane').style.zIndex = 350;
                 map.createPane('boreholePane');
                 map.getPane('boreholePane').style.zIndex = 390;
+                // Unlike a CircleMarker in tooltipPane, this pane contains only noninteractive DOM.
+                const focusPane = map.createPane('hvsrFocusPane');
+                focusPane.style.zIndex = 625;
+                focusPane.style.pointerEvents = 'none';
+                focusPane.classList.add('hvsr-focus-pane');
                 // Draw source-specific borehole symbols on one canvas instead of thousands of DOM icons.
                 // Leaflet 1.9.4 Canvas exposes the path context and fill/stroke helpers used here.
                 const boreholeRenderer = L.canvas({pane:'boreholePane', padding:0.15});
@@ -1307,7 +1322,9 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     mode: payload.path?.length > 1 ? "inspect" : "select",
                     general: [...(payload.general || [])],
                     path: [...(payload.path || [])],
-                    corridorSelected: [...(payload.selected || [])],
+                    corridorSelected: [],
+                    corridorGeometry: null,
+                    corridorReady: false,
                     markers: new Map(),
                     allIds: payload.all_ids || [],
                     aoi: payload.aoi || [],
@@ -1359,6 +1376,49 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 }
                 const bridge = (id, props) => window.dash_clientside.set_props(id, props);
                 const hasPath = () => s.path.length > 1;
+                const geometryKey = vertices => JSON.stringify(vertices || []);
+                // The Dash path store is authoritative. A delayed payload must never erase
+                // the current path or attach a corridor calculated for an older path.
+                s.renderSection = () => {
+                    s.lineGroup.clearLayers();
+                    if (!hasPath()) return;
+                    if (s.corridorGeometry) L.geoJSON(s.corridorGeometry, {
+                        interactive: false, style: {color:'#e69b38', weight:1, fillOpacity:.15}
+                    }).addTo(s.lineGroup);
+                    L.polyline(s.path.map(p => [p[1], p[0]]), {
+                        color:'#d5443e', weight:3, interactive:false
+                    }).addTo(s.lineGroup);
+                    s.group.eachLayer(m => {
+                        if (typeof m.bringToFront === 'function') m.bringToFront();
+                    });
+                };
+                function applyPath(path) {
+                    const next = Array.isArray(path) ? path.slice() : [];
+                    if (geometryKey(next) === geometryKey(s.path)) return false;
+                    s.path = next;
+                    s.corridorGeometry = null;
+                    s.corridorSelected = [];
+                    s.corridorReady = false;
+                    s.renderSection();
+                    return true;
+                }
+                function replacePath(path) {
+                    applyPath(path);
+                    set('path', s.path.slice());
+                }
+                // Clearing a highlight never changes drawing, selection, or peak state.
+                s.clearFocus = () => {
+                    if (s.focusMarker) map.removeLayer(s.focusMarker);
+                    s.focusMarker = null;
+                    if (s.buttons?.['clear-focus']) s.buttons['clear-focus'].disabled = true;
+                };
+                s.receiveCorridor = payload => {
+                    if (!hasPath() || geometryKey(s.path) !== geometryKey(payload.path) ||
+                        geometryKey(s.aoi) !== geometryKey(payload.aoi)) return;
+                    s.corridorGeometry = payload.corridor || null;
+                    s.corridorSelected = Array.isArray(payload.selected) ? payload.selected.slice() : [];
+                    s.corridorReady = true;
+                };
                 s.wellIcon = (st, selected) => L.divIcon({
                     className: 'well-triangle',
                     html: `<svg width="28" height="28" viewBox="0 0 28 28">${selected ? '<circle cx="14" cy="14" r="12.5" fill="none" stroke="#f59e0b" stroke-width="2.4"/>' : ''}<path d="${st.active ? 'M14 5 L23 22 H5 Z' : 'M14 5 L23 14 L14 23 L5 14 Z'}" fill="${st.active ? '#42e579' : '#e4b5ff'}" stroke="${st.active ? '#17452b' : '#5d2683'}" stroke-width="2.3" stroke-linejoin="round"/></svg>`,
@@ -1394,6 +1454,8 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                             b.disabled = !s.drawing;
                         if (['all', 'none', 'draw', 'free', 'select', 'inspect'].includes(key))
                             b.disabled = s.drawing || s.aoi.length < 3;
+                        if (key === 'convert') b.disabled = s.drawing || !hasPath() || !s.corridorReady;
+                        if (key === 'clear-focus') b.disabled = !s.focusMarker;
                         if (key === 'aoi') b.disabled = s.drawing;
                         if (key === 'clear-aoi') b.disabled = s.drawing || !s.aoi.length;
                     }
@@ -1402,6 +1464,7 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 s.updateTools = updateTools;
                 function start(free, area = false) {
                     if (!area && s.aoi.length < 3) return;
+                    s.clearFocus();
                     s.areaDrawing = area;
                     s.drawing = true;
                     s.free = free;
@@ -1422,17 +1485,14 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     }
                     if (commit && s.areaDrawing) {
                         s.aoi = s.vertices.slice();
-                        s.path = [];
                         s.mode = 'select';
-                        s.lineGroup.clearLayers();
+                        replacePath([]);
                         replaceGeneral([]);
                         bridge('station', {value: null});
-                        set('path', []);
                         set('aoi', s.aoi);
                     } else if (commit) {
-                        s.path = s.vertices.slice();
                         s.mode = 'inspect';
-                        set('path', s.path);
+                        replacePath(s.vertices.slice());
                         bridge('spacing', {value: 'distance'});
                     }
                     s.areaDrawing = false;
@@ -1453,34 +1513,48 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     });
                     s.refreshSelection();
                 }
-                // Convert an existing drawn corridor to a manual station selection before toggling points.
+                // Inspection and location never convert a geographic transect to manual mode.
+                // Selecting the mode alone is also safe; conversion is a separate action.
                 function selectMode() {
                     end(false);
-                    s.mode = 'select';
+                    s.clearFocus();
                     if (hasPath()) {
-                        const ids = s.corridorSelected.slice();
-                        s.path = [];
-                        s.lineGroup.clearLayers();
-                        set('path', []);
-                        replaceGeneral(ids);
-                        s.mode = 'select';
+                        s.mode = 'inspect';
+                        updateTools();
+                        s.msg.textContent = 'Drawn transect retained. Use “Use corridor stations as manual” to convert to an editable, equally spaced selection.';
+                        return;
                     }
+                    s.mode = 'select';
+                    updateTools();
+                }
+                function convertMode() {
+                    if (!hasPath() || !s.corridorReady) return;
+                    const ids = s.corridorSelected.slice();
+                    s.clearFocus();
+                    replacePath([]);
+                    s.mode = 'select';
+                    replaceGeneral(ids);
                     updateTools();
                 }
                 function changeAll(ids) {
+                    if (hasPath()) {
+                        s.msg.textContent = 'Drawn transect retained. Convert it to manual selection or clear the section first.';
+                        return;
+                    }
                     selectMode();
                     replaceGeneral(ids);
                 }
                 s.syncSelection = (ids, path) => {
                     const wasDrawn = hasPath();
                     s.general = Array.isArray(ids) ? ids.slice() : [];
-                    s.path = Array.isArray(path) ? path.slice() : [];
-                    if (hasPath() && !s.drawing)
-                        s.mode = 'inspect';
-                    else if (wasDrawn && !s.drawing)
-                        s.mode = 'select';
-                    if (!hasPath())
-                        s.lineGroup.clearLayers();
+                    const changed = applyPath(path);
+                    if (changed && !s.drawing) {
+                        if (hasPath()) s.mode = 'inspect';
+                        else if (wasDrawn) s.mode = 'select';
+                    }
+                    // Reuse a matching payload if its callback arrived before this store sync.
+                    if (s.lastPayload) s.receiveCorridor(s.lastPayload);
+                    s.renderSection();
                     s.refreshSelection();
                     updateTools();
                 };
@@ -1492,17 +1566,20 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     ['aoi', 'Draw mapping area', () => start(false, true), 'map-action'],
                     ['clear-aoi', 'Clear mapping area', () => {
                         end(false);
-                        s.aoi = []; s.path = []; s.mode = 'select';
-                        s.lineGroup.clearLayers(); s.aoiGroup.clearLayers();
-                        replaceGeneral([]); bridge('station', {value: null}); set('path', []); set('aoi', []);
+                        s.aoi = []; s.mode = 'select';
+                        s.clearFocus(); replacePath([]); s.aoiGroup.clearLayers();
+                        replaceGeneral([]); bridge('station', {value: null}); set('aoi', []);
                         updateTools();
                     }, 'map-action'],
                     ['select', 'Select points', selectMode, 'map-mode'],
+                    ['convert', 'Use corridor stations as manual', convertMode, 'map-action'],
                     ['inspect', 'Inspect points', () => {
                             end(false);
                             s.mode = 'inspect';
+                            s.clearFocus();
                             updateTools();
                         }, 'map-mode'],
+                    ['clear-focus', 'Clear highlight', () => s.clearFocus(), 'map-action'],
                     ['none', 'Deselect all', () => changeAll([]), 'map-action'],
                     ['all', 'Select all', () => changeAll(s.allIds), 'map-action'],
                     ['draw', 'Draw vertices', () => start(false), ''],
@@ -1515,11 +1592,10 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     ['cancel', 'Cancel', () => end(false), ''],
                     ['clear', 'Clear section', () => {
                             end(false);
-                            s.path = [];
-                            s.lineGroup.clearLayers();
-                            set('path', []);
+                            s.clearFocus();
+                            replacePath([]);
                             s.mode = 'select';
-                            s.refreshSelection();
+                            replaceGeneral([]);
                             updateTools();
                         }, 'map-action']
                 ]) {
@@ -1604,7 +1680,9 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                     }
                     else {
                         hvsrOpenWorkspace(document.getElementById('spectrum'));
-                        set('map-click', {id: st.id, t: Date.now()});
+                        // Use an incrementing event ID so repeat inspection of the same point works.
+                        s.inspectSerial = (s.inspectSerial || 0) + 1;
+                        set('map-click', {id: st.id, t: Date.now(), serial: s.inspectSerial});
                     }
                 };
             }
@@ -1636,9 +1714,9 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
             }
             s.points = payload.stations || [];
             s.allIds = payload.all_ids || [];
-            s.corridorSelected = payload.selected || [];
+            s.lastPayload = payload;
+            s.receiveCorridor(payload);
             s.group.clearLayers();
-            s.lineGroup.clearLayers();
             s.markers.clear();
             for (const st of s.points) {
                 const m = st.well ? L.marker([st.lat, st.lon], {
@@ -1662,32 +1740,14 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                 });
             }
             s.refreshSelection();
-            if (s.path.length > 1 && JSON.stringify(s.path) === JSON.stringify(payload.path)) {
-                if (payload.corridor)
-                    L.geoJSON(payload.corridor, {
-                        interactive: false,
-                        style: {
-                            color: '#e69b38',
-                            weight: 1,
-                            fillOpacity: .15
-                        }
-                    }).addTo(s.lineGroup);
-                L.polyline(payload.path.map(p => [p[1], p[0]]), {
-                    color: '#d5443e',
-                    weight: 3,
-                    interactive: false
-                }).addTo(s.lineGroup);
-            }
+            s.renderSection();
             const areaKey = JSON.stringify(s.aoi);
             if (s.areaRevision !== areaKey && s.aoi.length >= 3) {
                 const bounds = s.aoi.map(p => [p[1], p[0]]);
                 if (el.clientWidth > 0) s.map.fitBounds(bounds, {padding: [25, 25]});
                 else s.pendingAreaFit = bounds;
             }
-            if (s.areaRevision !== areaKey && s.focusMarker) {
-                s.map.removeLayer(s.focusMarker);
-                s.focusMarker = null;
-            }
+            if (s.areaRevision !== areaKey) s.clearFocus();
             if (s.aoi.length < 3) s.pendingAreaFit = null;
             s.areaRevision = areaKey;
             s.rev = payload.revision;
@@ -1794,15 +1854,21 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
             hvsrOpenWorkspace(el);
             s.map.invalidateSize({pan:false});
             s.pendingAreaFit = null;
-            if (s.focusMarker) s.map.removeLayer(s.focusMarker);
+            s.clearFocus();
             const ll = [target.lat, target.lon];
-            s.focusMarker = L.circleMarker(ll, {
-                radius: 12, weight: 3, color: '#00a2ef', fillOpacity: 0,
-                interactive: false, pane: 'tooltipPane'
+            // L.divIcon is a small DOM element, not a full-size interactive canvas.
+            // Use textContent for labels; never interpolate a borehole ID into HTML.
+            const content = document.createElement('div');
+            const ring = document.createElement('div'); ring.className = 'hvsr-focus-ring';
+            const label = document.createElement('span'); label.className = 'hvsr-focus-label';
+            label.textContent = target.label;
+            content.append(ring, label);
+            s.focusMarker = L.marker(ll, {
+                icon: L.divIcon({className:'hvsr-focus-icon', html:content,
+                    iconSize:[28,28], iconAnchor:[14,14]}),
+                interactive:false, keyboard:false, bubblingMouseEvents:false, pane:'hvsrFocusPane'
             }).addTo(s.map);
-            const tip = document.createElement('span');
-            tip.textContent = target.label;
-            s.focusMarker.bindTooltip(tip, {permanent: true, direction: 'top', offset: [0,-12]}).openTooltip();
+            s.updateTools();
             s.map.setView(ll, Math.max(s.map.getZoom(), 14));
             el.scrollIntoView({behavior:'smooth', block:'center'});
             return 'Located ' + target.label + ' · peak picks unchanged.';
@@ -1984,6 +2050,60 @@ def slider(id, v, lo, hi, step, disabled=False):
 def text(id, v=''):
     return dcc.Input(id=id, type='text', value=v, debounce=True)
 
+# The corridor control uses feet, while geometry and saved projects retain the
+# original kilometre convention. Convert once when committing the numeric input.
+KM_PER_FOOT = 0.0003048
+CORRIDOR_MIN_FT = 1
+CORRIDOR_MAX_FT = 100000
+CORRIDOR_DEFAULT_FT = 6562  # Approximately the previous 2 km default.
+
+
+def valid_corridor_km(value):
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value)
+            and CORRIDOR_MIN_FT * KM_PER_FOOT <= value <= CORRIDOR_MAX_FT * KM_PER_FOOT)
+
+
+def parse_corridor_width(value):
+    """Convert the numeric half-width in feet to kilometres without rounding."""
+    if (not isinstance(value, (int, float)) or isinstance(value, bool)
+            or not math.isfinite(value) or not CORRIDOR_MIN_FT <= value <= CORRIDOR_MAX_FT):
+        raise ValueError('Enter a corridor half-width from 1 to 100,000 ft.')
+    return value * KM_PER_FOOT
+
+
+def corridor_input_feet(km):
+    """Convert a saved kilometre width to feet, guarding floating-point endpoints."""
+    return min(CORRIDOR_MAX_FT, max(CORRIDOR_MIN_FT, km / KM_PER_FOOT))
+
+
+def corridor_width_text(km):
+    return f'{km / KM_PER_FOOT:,.10g} ft each side'
+
+
+@app.callback(
+    Output('corridor', 'data'),
+    Output('corridor-width-status', 'children'),
+    Input('corridor-width', 'value'),
+    State('corridor', 'data')
+)
+def apply_corridor_width(value, previous):
+    """Invalid edits never replace the last committed geometry or selection."""
+    try:
+        km = parse_corridor_width(value)
+    except ValueError as error:
+        status = str(error)
+        if valid_corridor_km(previous):
+            status += ' Keeping previous corridor: ' + corridor_width_text(previous) + '.'
+        return no_update, status
+    status = 'Applied half-width: ' + corridor_width_text(km) + '.'
+    # Restoring the input may introduce a negligible text round-trip difference.
+    # Keep the saved full precision when the values are effectively identical.
+    if valid_corridor_km(previous) and math.isclose(km, previous, rel_tol=1e-15, abs_tol=0):
+        return no_update, status
+    return km, status
+
+
 # Common Plotly graph configuration used throughout the workspace.
 def graph(id):
     return dcc.Graph(id=id, config={'displaylogo': False, 'scrollZoom': True, 'responsive': True})
@@ -2093,7 +2213,7 @@ app.layout = html.Div(
     [
         # Application title and version.
         html.H1('MGS HVSR Plotter'),
-        html.P('v0.28 • Geographic cross sections and exploratory calibration'),
+        html.P('v0.32 • Geographic cross sections and exploratory calibration'),
         html.Div(
             [
                 # Project snapshots are JSON; source files remain on disk.
@@ -2138,6 +2258,7 @@ app.layout = html.Div(
             dcc.Store(id=k, data=v) for k, v in [
                 ('revision', 0),
                 ('path', []),
+                ('corridor', CORRIDOR_DEFAULT_FT * KM_PER_FOOT),
                 ('aoi', []),
                 ('bhrev', 0),
                 ('map-click', None),
@@ -2213,8 +2334,10 @@ app.layout = html.Div(
                     'Map and transect',
                     [
                         control_group('Map & transect options', [
-                            html.Div([field('Corridor half-width (km, each side)',
-                                            num('corridor', 2, 0.25, 0))], className='controls'),
+                            html.Div([field('Corridor half-width (ft, each side)',
+                                            num('corridor-width', CORRIDOR_DEFAULT_FT, step='any',
+                                                min=CORRIDOR_MIN_FT, max=CORRIDOR_MAX_FT))], className='controls'),
+                            html.Div(id='corridor-width-status', className='muted'),
                             dcc.Checklist(id='bh-map-flags', options=options(BOREHOLE_SOURCE_FLAGS),
                                           value=BOREHOLE_SOURCE_DEFAULTS.copy(), inline=True)
                         ], opened=True),
@@ -2264,7 +2387,7 @@ app.layout = html.Div(
                                     )
                                 ),
                                 html.P(
-                                    'Click map stations in Select points mode or use this list. Alphabetical by default; drag handles (or press ↑/↓) to switch to custom order. Used when no section line is drawn.',
+                                    'Click map stations in Select points mode or use this list. For a drawn transect, first use “Use corridor stations as manual”. Alphabetical by default; drag handles (or press ↑/↓) to switch to custom order. Used when no section line is drawn.',
                                     className='muted'
                                 ),
                                 html.Div(id='station-order', className='station-order')
@@ -2832,7 +2955,7 @@ def inspect(data, _, cell, rows):
     Output('mapstatus', 'children'),
     Input('revision', 'data'),
     Input('path', 'data'),
-    Input('corridor', 'value'),
+    Input('corridor', 'data'),
     Input('general', 'value'),
     Input('rasterrev', 'data'),
     Input('approvals', 'data'),
@@ -2862,8 +2985,10 @@ def map_payload(
         area, area_error = None, str(e)
     if area is None:
         return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=[], boreholes=[], revision=rev, rasters=state['rastermeta'], preferences=prefs or {}), area_error or 'Draw a mapping area (AOI) before selecting stations or drawing a transect.')
-    if full_db is None or w is None or w < 0:
-        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=aoi, boreholes=[], revision=rev, rasters=state['rastermeta'], preferences=prefs or {}), 'Load HVSR data and check corridor width.')
+    if full_db is None:
+        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=aoi, boreholes=[], revision=rev, rasters=state['rastermeta'], preferences=prefs or {}), 'Load HVSR data.')
+    if not valid_corridor_km(w):
+        return no_update, 'Invalid corridor width; keeping the displayed map.'
     db = scoped_db(full_db, aoi)
     sec, line = cached_section(db, vertices, w, ordered, order_mode)
     bh = state.get('boreholes')
@@ -2902,7 +3027,7 @@ def map_payload(
             preferences=prefs or {}
         ),
         f'{len(db)} HVSR stations in AOI; {len(holes)} displayed borehole locations; {len(sec)} selected stations • ' + (
-            f'{line.length / 1609.344:.2f} mi drawn path; corridor ±{w:g} km' if line is not None else 'General transect; ' + (
+            f'{line.length / 1609.344:.2f} mi drawn path; corridor ±{w / KM_PER_FOOT:,.8g} ft' if line is not None else 'General transect; ' + (
                 'custom station order' if order_mode == 'custom' else 'alphabetical station order'
             )
         )
@@ -3211,7 +3336,7 @@ def render_spectrum(rev, i, a, b, picks, sflags):
     Input('revision', 'data'),
     Input('path', 'data'),
     Input('general', 'value'),
-    Input('corridor', 'value'),
+    Input('corridor', 'data'),
     Input('a', 'value'),
     Input('b', 'value'),
     Input('mode', 'value'),
@@ -3257,7 +3382,7 @@ def render(
     db = state['db']
     curves = state['curves']
     flags = expanded_layers(flags)
-    if db is None or not valid(a, b) or w is None or (w < 0) or (width is None) or (width <= 0) or (
+    if db is None or not valid(a, b) or not valid_corridor_km(w) or (width is None) or (width <= 0) or (
         bar_width is None
     ) or (not 0.05 <= bar_width <= 2):
         return (no_update, 'Check numeric settings.', no_update)
@@ -3276,11 +3401,12 @@ def render(
     spacing = spacing if line is not None else 'equal'
     # Sample the raster centerline only for true-distance sections with references enabled.
     if line is not None and spacing == 'distance' and state['rasters'] and bool({'dem', 'draft'} & flags):
-        key = (tuple((tuple(p) for p in vertices)), rev, rr)
+        key = (tuple((tuple(p) for p in vertices)), rev, rr, tuple(sec.index))
         try:
             if state['profile_cache'] is None or state['profile_cache'][0] != key:
-                state['profile_cache'] = (key, profile(db, line, state['rasters'], state['factor']))
+                state['profile_cache'] = (key, profile(db, line, state['rasters'], state['factor'], stations=sec))
             prof = state['profile_cache'][1]
+            err += profile_qa(prof, visible_section(sec, 'hide' in flags), flags)
         except Exception as e:
             err = f' Raster profile failed: {e}'
     active_calibration = live_calibration_ids(result, approved, custom)
@@ -3366,7 +3492,7 @@ def render(
             section_revision=(rev, tuple(tuple(v) for v in (aoi or [])), tuple(tuple(v) for v in (vertices or [])), tuple(sec.index))
         ),
         f'{len(sec)} selected; {count} spectra shown (full usable frequency range). ' + (
-            'Continuous profiles follow the drawn centerline, not off-line station locations.' if prof else 'Station reference bars; no continuous raster profile in this mode.' if spacing == 'equal' and bool({'dem','draft','well'} & flags) else 'No continuous raster profile displayed.'
+            'Continuous profiles include exact transect vertices and station-projection positions. Open squares mark workbook station elevations; hover to compare loaded raster and centerline values.' if prof else 'Station reference bars; no continuous raster profile in this mode.' if spacing == 'equal' and bool({'dem','draft','well'} & flags) else 'No continuous raster profile displayed.'
         ) + (
             ' Red HVSR horizon uses true station positions; breaks at missing displayed picks; no extrapolation.' if line is not None and spacing == 'distance' and (
                 'horizon' in flags
@@ -3709,7 +3835,7 @@ def td(rows):
     Input('fit-result', 'data'),
     Input('path', 'data'),
     Input('general', 'value'),
-    Input('corridor', 'value'),
+    Input('corridor', 'data'),
     Input('flags', 'value'),
     Input('order-mode', 'value'), Input('aoi', 'data')
 )
@@ -3729,9 +3855,8 @@ def show_review(
     db = state['db']
     if db is None or not valid(a, b):
         return ([], [], 'Load data and enter valid equation settings.')
-    if w is None or not np.isfinite(w) or w < 0:
-        review_ids = []
-        msg = 'Enter a valid corridor half-width to review the current selection.'
+    if not valid_corridor_km(w):
+        return no_update, no_update, 'Invalid corridor width; keeping the displayed review.'
     else:
         sec, line = cached_section(scoped_db(db, aoi), vertices if aoi else [], w, ordered, order_mode)
         review_ids = list(visible_section(sec, 'hide' in (flags or [])).index)
@@ -3871,7 +3996,7 @@ PROJECT_FIELDS = [
     ('path', 'data'),
     ('general', 'value'),
     ('station', 'value'),
-    ('corridor', 'value'),
+    ('corridor', 'data'),
     ('spacing', 'value'),
     ('mode', 'value'),
     ('width', 'value'),
@@ -3917,7 +4042,7 @@ def save_project(_, *values):
     project['well_ids'] = [str(wells.index[n]) for n in values[-1] or [] if 0 <= n < len(wells)]
     project['schema_version'] = 1
     project['application'] = 'MGS HVSR Plotter'
-    project['version'] = '0.28'
+    project['version'] = '0.32'
     return dict(
         content=json.dumps(project, indent=2, allow_nan=False),
         filename='MGS_HVSR_project.json',
@@ -3935,7 +4060,8 @@ RESTORE_EXTRA = [
     ('b-slider', 'value'),
     ('a-slider', 'max'),
     ('width-slider', 'value'),
-    ('bar-width-slider', 'value')
+    ('bar-width-slider', 'value'),
+    ('corridor-width', 'value')
 ]
 
 # Validate the JSON and reopen source files before replacing application state. Supply defaults
@@ -3973,7 +4099,7 @@ def restore_project(contents, rev, rr):
         project.setdefault('well-loc-path', default_workbook('Wellogic_Loc'))
         project.setdefault('well-lith-path', default_workbook('Wellogic_Lith'))
         migrate_borehole_flags(project)
-        if project.get('version') not in ('0.24', '0.25', '0.26', '0.27', '0.28') and isinstance(project['bh-flags'], list) and 'paired' not in project['bh-flags']:
+        if project.get('version') not in ('0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32') and isinstance(project['bh-flags'], list) and 'paired' not in project['bh-flags']:
             project['bh-flags'].append('paired')
         project.setdefault('bh-width', 9)
         polygon(project['aoi'])
@@ -3993,10 +4119,10 @@ def restore_project(contents, rev, rr):
             '0.17',
             '0.18',
             '0.19',
-            '0.20', '0.21', '0.22', '0.23', '0.24', '0.25', '0.26', '0.27', '0.28'
+            '0.20', '0.21', '0.22', '0.23', '0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32'
         ) and isinstance(project.get('flags'), list) and ('horizon' not in project['flags']):
             project['flags'].append('horizon')
-        if project.get('version') not in ('0.23', '0.24', '0.25', '0.26', '0.27', '0.28') and isinstance(project.get('flags'), list):
+        if project.get('version') not in ('0.23', '0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32') and isinstance(project.get('flags'), list):
             old_flags = set(project['flags'])
             project['flags'] = sorted(expanded_layers(old_flags) | {'normal','active','inactive','baselines','database-peaks','interpreted-peaks','ties','legend'})
         if project['distance-units'] not in ('mi', 'ft') or not 0.05 <= float(project['bar-width']) <= 2:
@@ -4027,6 +4153,9 @@ def restore_project(contents, rev, rr):
             not math.isfinite(c)
         ) or (c < 0):
             raise ValueError('Invalid equation, amplitude or corridor.')
+        # Older projects stored kilometre widths without the new feet limits.
+        saved_corridor = c
+        c = min(CORRIDOR_MAX_FT * KM_PER_FOOT, max(CORRIDOR_MIN_FT * KM_PER_FOOT, c))
         project.update(a=a, b=b, width=w, corridor=c)
         path = project['path']
         if not isinstance(path, list) or len(path) > 20000 or any(
@@ -4098,6 +4227,8 @@ def restore_project(contents, rev, rr):
         msg = 'Project loaded.' + (
             f' {skipped} saved selections/picks no longer match source data.' if skipped else ''
         )
+        if c != saved_corridor:
+            msg += ' Saved corridor was outside the new range; adjusted to ' + corridor_width_text(c) + '.'
         return [project[k] for k, _ in PROJECT_FIELDS] + [
             (rev or 0) + 1,
             status,
@@ -4110,6 +4241,7 @@ def restore_project(contents, rev, rr):
             max(2000, math.ceil(a * 1.1 / 100) * 100),
             w,
             project['bar-width'],
+            corridor_input_feet(c),
             msg,
             None
         ]
@@ -4121,5 +4253,5 @@ def restore_project(contents, rev, rr):
 # Start the local Waitress server with eight worker threads.
 if __name__ == '__main__':
     from waitress import serve
-    print('MGS HVSR Plotter v0.28 — http://127.0.0.1:8050/ (Waitress WSGI)')
+    print('MGS HVSR Plotter v0.32 — http://127.0.0.1:8050/ (Waitress WSGI)')
     serve(app.server, host='127.0.0.1', port=8050, threads=8)

@@ -32,3 +32,5 @@ Thumbs.db
 build/
 dist/
 *.egg-info/
+
+/data/rasters/Montcalm_BT_V1_EBK_120926.tif

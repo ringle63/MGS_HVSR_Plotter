@@ -322,6 +322,39 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
             if 'draft' in layers and d is not None:
                 d=np.where(d>0,d,np.nan);line_trace(x,d if mode=='depth' else (d/a)**(1/b),'Draft raster depth' if mode=='depth' else 'Draft raster depth → calculated Hz','#c18a36','dash')
             if 'dem' in layers and mode=='depth' and dem is not None:line_trace(x,np.where(np.isfinite(dem),0,np.nan),'Ground surface (zero depth)','#347e59')
+    # Geographic raster profiles and workbook station reference values are independent.
+    # Plot the latter at the station BASELINE, not the deflected end of the spectrum.
+    # Hover exposes both exact native raster samples, making stale input rasters or
+    # off-line offsets diagnosable without altering the spectrum or interpretation.
+    if continuous and not equal and mode == 'elevation':
+        samples = (prof or {}).get('station_samples', {})
+        def feet_text(value):
+            return f'{value:,.2f} ft' if np.isfinite(value) else 'unavailable'
+        for flag, kind, column, name, color in (
+            ('dem', 'surface', 'ELEVATION', 'Workbook DEM at station', '#347e59'),
+            ('draft', 'bedrock', 'BedrockRaster_PredictedFt', 'Workbook draft bedrock at station', '#c18a36'),
+        ):
+            if flag not in layers:
+                continue
+            xs, ys, ids, hover = [], [], [], []
+            for i, r in section.iterrows():
+                stored = r[column]
+                if not np.isfinite(stored):
+                    continue
+                q = samples.get(i, {})
+                actual = q.get('station', {}).get(kind, np.nan)
+                center = q.get('centerline', {}).get(kind, np.nan)
+                offset = float(r.offset_km) * 1000. / .3048
+                xs.append(float(r.plot_x)); ys.append(float(stored)); ids.append([i, None, 'locate'])
+                hover.append(f'{escape(str(i))}<br>{name}: {feet_text(stored)}'
+                             f'<br>Loaded raster at station: {feet_text(actual)}'
+                             f'<br>Loaded raster on centerline: {feet_text(center)}'
+                             f'<br>Loaded − workbook: {feet_text(actual - stored)}'
+                             f'<br>Station offset: {feet_text(offset)}')
+            if xs:
+                fig.add_trace(go.Scattergl(x=xs, y=ys, mode='markers', name=name,
+                    marker=dict(color=color, size=8, symbol='square-open', line=dict(width=1.5)),
+                    customdata=ids, text=hover, hovertemplate='%{text}<extra></extra>'))
     for (name,color,dash),(xs,ys,ids) in bars.items():
         fig.add_trace(go.Scattergl(x=xs,y=ys,mode='lines',line=dict(color=color,width=2.4,dash=dash),name=name,text=ids,customdata=[[i,None,'locate'] if i is not None else [None,None,None] for i in ids],hovertemplate='%{text}<br>'+name+'<br>%{y:.2f}<extra></extra>',connectgaps=False))
     if horizon_enabled and any(p is not None for p in horizon):
