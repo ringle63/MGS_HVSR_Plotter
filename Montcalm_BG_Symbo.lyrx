@@ -1,0 +1,1626 @@
+{
+  "type" : "CIMLayerDocument",
+  "version" : "3.8.0",
+  "build" : 4371,
+  "layers" : [
+    "CIMPATH=HVSR_Map/Montcalm_BdrkGeo.json"
+  ],
+  "layerDefinitions" : [
+    {
+      "type" : "CIMFeatureLayer",
+      "name" : "Montcalm_BdrkGeo",
+      "uRI" : "CIMPATH=HVSR_Map/Montcalm_BdrkGeo.json",
+      "sourceModifiedTime" : {
+        "type" : "TimeInstant"
+      },
+      "metadataURI" : "CIMPATH=Metadata/e1a6a8a3506ec557b937b0a867deabb8.xml",
+      "useSourceMetadata" : true,
+      "description" : "Montcalm_BdrkGeo",
+      "layerElevation" : {
+        "type" : "CIMLayerElevationSurface",
+        "elevationSurfaceLayerURI" : "CIMPATH=Map/7356dd73a2cb4f11bebd7fef84b2d61b.json"
+      },
+      "expanded" : true,
+      "layerType" : "Operational",
+      "showLegends" : true,
+      "visibility" : true,
+      "displayCacheType" : "Permanent",
+      "maxDisplayCacheAge" : 5,
+      "popupInfo" : {
+        "type" : "CIMPopupInfo",
+        "title" : "Michigan Bedrock Geology 1987: {TEXT_CODE}",
+        "mediaInfos" : [
+          {
+            "type" : "CIMTableMediaInfo",
+            "refreshRateUnit" : "esriTimeUnitsSeconds",
+            "rowSpan" : 1,
+            "columnSpan" : 1,
+            "fields" : [
+              "AREA",
+              "BEDROCK4_",
+              "BEDROCK_",
+              "TEXT_CODE",
+              "LABEL",
+              "LEVEL_"
+            ]
+          },
+          {
+            "type" : "CIMAttachmentsMediaInfo",
+            "row" : 2,
+            "refreshRateUnit" : "esriTimeUnitsSeconds",
+            "rowSpan" : 1,
+            "columnSpan" : 1,
+            "title" : "Attachments:",
+            "displayType" : "List",
+            "sortOrder" : "Descending"
+          }
+        ],
+        "gridLayout" : {
+          "type" : "CIMPopupLayout",
+          "columnWidths" : [
+            100
+          ],
+          "borderWidth" : 0,
+          "borderColor" : {
+            "type" : "CIMRGBColor",
+            "colorSpace" : {
+              "type" : "CIMICCColorSpace",
+              "url" : "sRGB IEC61966-2.1"
+            },
+            "values" : [
+              0,
+              0,
+              0,
+              100
+            ]
+          }
+        },
+        "fieldDescriptions" : [
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "AREA",
+            "fieldName" : "AREA",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignLeft",
+              "alignmentWidth" : 12,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 2,
+              "useSeparator" : true
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "BEDROCK4_",
+            "fieldName" : "BEDROCK4_",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignLeft",
+              "alignmentWidth" : 12,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 2,
+              "useSeparator" : true
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "BEDROCK4_I",
+            "fieldName" : "BEDROCK4_I",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignLeft",
+              "alignmentWidth" : 12,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 2,
+              "useSeparator" : true
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "BEDROCK_",
+            "fieldName" : "BEDROCK_",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignLeft",
+              "alignmentWidth" : 12,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 2,
+              "useSeparator" : true
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "CreationDate",
+            "fieldName" : "CreationDate",
+            "numberFormat" : {
+              "type" : "CIMDateFormat",
+              "format" : "M/d/yyyy, h:mm tt"
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "Creator",
+            "fieldName" : "Creator"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "EditDate",
+            "fieldName" : "EditDate",
+            "numberFormat" : {
+              "type" : "CIMDateFormat",
+              "format" : "M/d/yyyy, h:mm tt"
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "Editor",
+            "fieldName" : "Editor"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "GlobalID",
+            "fieldName" : "GlobalID"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "LABEL",
+            "fieldName" : "LABEL"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "LEVEL_",
+            "fieldName" : "LEVEL_",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignLeft",
+              "alignmentWidth" : 12,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 2,
+              "useSeparator" : true
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "MAP_BLUE",
+            "fieldName" : "MAP_BLUE"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "MAP_GREEN",
+            "fieldName" : "MAP_GREEN"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "MAP_RED",
+            "fieldName" : "MAP_RED"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "OBJECTID",
+            "fieldName" : "OBJECTID"
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "PERIMETER",
+            "fieldName" : "PERIMETER",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignLeft",
+              "alignmentWidth" : 12,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 2,
+              "useSeparator" : true
+            }
+          },
+          {
+            "type" : "CIMPopupFieldDescription",
+            "alias" : "TEXT_CODE",
+            "fieldName" : "TEXT_CODE"
+          }
+        ]
+      },
+      "showPopups" : true,
+      "serviceLayerID" : 136,
+      "refreshRate" : -1,
+      "refreshRateUnit" : "esriTimeUnitsSeconds",
+      "blendingMode" : "Alpha",
+      "allowDrapingOnIntegratedMesh" : true,
+      "autoGenerateFeatureTemplates" : true,
+      "featureElevationExpression" : "0",
+      "featureTable" : {
+        "type" : "CIMFeatureTable",
+        "displayField" : "TEXT_CODE",
+        "editable" : true,
+        "fieldDescriptions" : [
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "OBJECTID",
+            "fieldName" : "OBJECTID",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 0
+            },
+            "readOnly" : true,
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "Shape",
+            "fieldName" : "Shape",
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "MCGISDE_MC",
+            "fieldName" : "MCGISDE_MC",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "PERIMETER",
+            "fieldName" : "PERIMETER",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "BEDROCK4_",
+            "fieldName" : "BEDROCK4_",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "BEDROCK4_I",
+            "fieldName" : "BEDROCK4_I",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "BEDROCK_",
+            "fieldName" : "BEDROCK_",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "TEXT_CODE",
+            "fieldName" : "TEXT_CODE",
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "LABEL",
+            "fieldName" : "LABEL",
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "MAP_RED",
+            "fieldName" : "MAP_RED",
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "MAP_GREEN",
+            "fieldName" : "MAP_GREEN",
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "MAP_BLUE",
+            "fieldName" : "MAP_BLUE",
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "LEVEL_",
+            "fieldName" : "LEVEL_",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "Shape_STAr",
+            "fieldName" : "Shape_STAr",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "Shape_STLe",
+            "fieldName" : "Shape_STLe",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "Shape_Length",
+            "fieldName" : "Shape_Length",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "readOnly" : true,
+            "visible" : true,
+            "searchMode" : "Exact"
+          },
+          {
+            "type" : "CIMFieldDescription",
+            "alias" : "Shape_Area",
+            "fieldName" : "Shape_Area",
+            "numberFormat" : {
+              "type" : "CIMNumericFormat",
+              "alignmentOption" : "esriAlignRight",
+              "alignmentWidth" : 0,
+              "roundingOption" : "esriRoundNumberOfDecimals",
+              "roundingValue" : 6
+            },
+            "readOnly" : true,
+            "visible" : true,
+            "searchMode" : "Exact"
+          }
+        ],
+        "dataConnection" : {
+          "type" : "CIMStandardDataConnection",
+          "workspaceConnectionString" : "DATABASE=.\\Safe.gdb",
+          "workspaceFactory" : "FileGDB",
+          "dataset" : "Montcalm_BdrkGeo",
+          "datasetType" : "esriDTFeatureClass"
+        },
+        "studyAreaSpatialRel" : "esriSpatialRelUndefined",
+        "searchOrder" : "esriSearchOrderSpatial"
+      },
+      "featureTemplates" : [
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "RED BEDS",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "RED BEDS"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "GRAND RIVER FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "GRAND RIVER FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "SAGINAW FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "SAGINAW FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BAYPORT LIMESTONE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BAYPORT LIMESTONE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MICHIGAN FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MICHIGAN FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MARSHALL FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MARSHALL FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "COLDWATER SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "COLDWATER SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "SUNBURY SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "SUNBURY SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BEREA SANDSTONE & BEDFORD",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BEREA SANDSTONE & BEDFORD"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BEDFORD SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BEDFORD SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "ELLSWORTH SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "ELLSWORTH SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "ANTRIM SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "ANTRIM SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "TRAVERSE GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "TRAVERSE GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BELL SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BELL SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "DUNDEE LIMESTONE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "DUNDEE LIMESTONE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "DETROIT RIVER GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "DETROIT RIVER GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "SYLVANIA SANDSTONE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "SYLVANIA SANDSTONE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MACKINAC BRECCIA",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MACKINAC BRECCIA"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BOIS BLANC FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BOIS BLANC FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "GARDEN ISLAND FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "GARDEN ISLAND FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BASS ISLAND GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BASS ISLAND GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "SALINA GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "SALINA GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "SAINT IGNACE DOLOMITE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "SAINT IGNACE DOLOMITE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "POINT AUX CHENES SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "POINT AUX CHENES SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "ENGADINE GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "ENGADINE GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MANISTIQUE GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MANISTIQUE GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BURNT BLUFF GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BURNT BLUFF GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "CABOT HEAD SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "CABOT HEAD SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MANITOULIN DOLOMITE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MANITOULIN DOLOMITE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "QUEENSTON SHALE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "QUEENSTON SHALE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BIG HILL DOLOMITE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BIG HILL DOLOMITE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "STONINGTON FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "STONINGTON FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "UTICA SHALE MEMBER",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "UTICA SHALE MEMBER"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "COLLINGWOOD SHALE MEMBER",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "COLLINGWOOD SHALE MEMBER"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "TRENTON GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "TRENTON GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BLACK RIVER GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BLACK RIVER GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "PRAIRIE DU CHIEN GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "PRAIRIE DU CHIEN GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "TREMPEALEAU FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "TREMPEALEAU FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MUNISING FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MUNISING FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "JACOBSVILLE SANDSTONE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "JACOBSVILLE SANDSTONE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "FREDA SANDSTONE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "FREDA SANDSTONE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "NONESUCH FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "NONESUCH FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "COPPER HARBOR CONGLOMERATE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "COPPER HARBOR CONGLOMERATE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "OAK BLUFF FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "OAK BLUFF FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "PORTAGE LAKE VOLCANICS",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "PORTAGE LAKE VOLCANICS"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "SIEMENS CREEK FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "SIEMENS CREEK FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "INTRUSIVE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "INTRUSIVE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "QUINNESEC FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "QUINNESEC FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "PAINT RIVER GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "PAINT RIVER GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "RIVERTON IRON FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "RIVERTON IRON FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BIJIKI IRON FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BIJIKI IRON FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "NEGAUNEE IRON FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "NEGAUNEE IRON FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "IRONWOOD IRON FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "IRONWOOD IRON FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "DUNN CREEK FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "DUNN CREEK FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "BADWATER GREENSTONE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "BADWATER GREENSTONE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MICHIGAMME FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MICHIGAMME FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "GOODRICH QUARTZITE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "GOODRICH QUARTZITE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "HEMLOCK FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "HEMLOCK FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "MENOMINEE & CHOCOLAY GROUPS",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "MENOMINEE & CHOCOLAY GROUPS"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "EMPEROR VULCANIC COMPLEX",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "EMPEROR VULCANIC COMPLEX"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "SIAMO SLATE & AJIBIK QUARTZITE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "SIAMO SLATE & AJIBIK QUARTZITE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "PALMS FORMATION",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "PALMS FORMATION"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "CHOCOLAY GROUP",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "CHOCOLAY GROUP"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "RANDVILLE DOLOMITE",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "RANDVILLE DOLOMITE"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "ARCHEAN ULTRAMAFIC",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "ARCHEAN ULTRAMAFIC"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "ARCHEAN GRANITE & GNEISSIC",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "ARCHEAN GRANITE & GNEISSIC"
+            ]
+          }
+        },
+        {
+          "type" : "CIMRowTemplate",
+          "name" : "ARCHEAN VOLCANIC & SEDIMENTARY",
+          "defaultValues" : {
+            "type" : "PropertySet",
+            "propertySetItems" : [
+              "LABEL",
+              "ARCHEAN VOLCANIC & SEDIMENTARY"
+            ]
+          }
+        }
+      ],
+      "htmlPopupEnabled" : true,
+      "selectable" : true,
+      "featureCacheType" : "Session",
+      "displayFiltersType" : "ByScale",
+      "featureBlendingMode" : "Alpha",
+      "layerEffectsMode" : "Layer",
+      "labelClasses" : [
+        {
+          "type" : "CIMLabelClass",
+          "expression" : "[TEXT_CODE]",
+          "expressionEngine" : "Python",
+          "featuresToLabel" : "AllVisibleFeatures",
+          "maplexLabelPlacementProperties" : {
+            "type" : "CIMMaplexLabelPlacementProperties",
+            "featureType" : "Polygon",
+            "avoidPolygonHoles" : true,
+            "canOverrunFeature" : true,
+            "canPlaceLabelOutsidePolygon" : false,
+            "canRemoveOverlappingLabel" : true,
+            "canStackLabel" : true,
+            "centerLabelAnchorType" : "Symbol",
+            "connectionType" : "Unambiguous",
+            "constrainOffset" : "NoConstraint",
+            "contourAlignmentType" : "Page",
+            "contourLadderType" : "Straight",
+            "contourMaximumAngle" : 90,
+            "enableConnection" : true,
+            "enablePolygonFixedPosition" : true,
+            "featureWeight" : 0,
+            "fontHeightReductionLimit" : 4,
+            "fontHeightReductionStep" : 0.5,
+            "fontWidthReductionLimit" : 90,
+            "fontWidthReductionStep" : 5,
+            "graticuleAlignmentType" : "Straight",
+            "labelBuffer" : 15,
+            "labelLargestPolygon" : true,
+            "labelPriority" : -1,
+            "labelStackingProperties" : {
+              "type" : "CIMMaplexLabelStackingProperties",
+              "stackAlignment" : "ConstrainCenter",
+              "maximumNumberOfLines" : 3,
+              "minimumNumberOfCharsPerLine" : 3,
+              "maximumNumberOfCharsPerLine" : 24,
+              "separators" : [
+                {
+                  "type" : "CIMMaplexStackingSeparator",
+                  "separator" : " ",
+                  "splitAfter" : true
+                },
+                {
+                  "type" : "CIMMaplexStackingSeparator",
+                  "separator" : ",",
+                  "visible" : true,
+                  "splitAfter" : true
+                }
+              ],
+              "trimStackingSeparators" : true,
+              "preferToStackLongLabels" : true
+            },
+            "lineFeatureType" : "General",
+            "linePlacementMethod" : "OffsetCurvedFromLine",
+            "maximumLabelOverrun" : 216,
+            "maximumLabelOverrunUnit" : "Point",
+            "minimumFeatureSizeUnit" : "Map",
+            "multiPartOption" : "OneLabelPerPart",
+            "offsetAlongLineProperties" : {
+              "type" : "CIMMaplexOffsetAlongLineProperties",
+              "placementMethod" : "BestPositionAlongLine",
+              "labelAnchorPoint" : "CenterOfLabel",
+              "distanceUnit" : "Percentage",
+              "useLineDirection" : true
+            },
+            "pointExternalZonePriorities" : {
+              "type" : "CIMMaplexExternalZonePriorities",
+              "aboveLeft" : 4,
+              "aboveCenter" : 2,
+              "aboveRight" : 1,
+              "centerRight" : 3,
+              "belowRight" : 5,
+              "belowCenter" : 7,
+              "belowLeft" : 8,
+              "centerLeft" : 6
+            },
+            "pointPlacementMethod" : "AroundPoint",
+            "polygonAnchorPointType" : "GeometricCenter",
+            "polygonBoundaryWeight" : 0,
+            "polygonExternalZones" : {
+              "type" : "CIMMaplexExternalZonePriorities",
+              "aboveLeft" : 4,
+              "aboveCenter" : 2,
+              "aboveRight" : 1,
+              "centerRight" : 3,
+              "belowRight" : 5,
+              "belowCenter" : 7,
+              "belowLeft" : 8,
+              "centerLeft" : 6
+            },
+            "polygonFeatureType" : "General",
+            "polygonInternalZones" : {
+              "type" : "CIMMaplexInternalZonePriorities",
+              "center" : 1
+            },
+            "polygonPlacementMethod" : "HorizontalInPolygon",
+            "primaryOffset" : 1,
+            "primaryOffsetUnit" : "Point",
+            "removeAmbiguousLabels" : "All",
+            "removeExtraWhiteSpace" : true,
+            "repetitionIntervalUnit" : "Map",
+            "rotationProperties" : {
+              "type" : "CIMMaplexRotationProperties",
+              "rotationType" : "Arithmetic",
+              "alignmentType" : "Straight"
+            },
+            "secondaryOffset" : 100,
+            "secondaryOffsetUnit" : "Percentage",
+            "strategyPriorities" : {
+              "type" : "CIMMaplexStrategyPriorities",
+              "stacking" : 1,
+              "overrun" : 2,
+              "fontCompression" : 3,
+              "fontReduction" : 4,
+              "abbreviation" : 5
+            },
+            "thinningDistanceUnit" : "Map",
+            "truncationMarkerCharacter" : ".",
+            "truncationMinimumLength" : 1,
+            "truncationPreferredCharacters" : "aeiou",
+            "polygonAnchorPointPerimeterInsetUnit" : "Point"
+          },
+          "minimumScale" : 10000000,
+          "name" : "Label Class 1",
+          "priority" : 0,
+          "standardLabelPlacementProperties" : {
+            "type" : "CIMStandardLabelPlacementProperties",
+            "featureType" : "Line",
+            "featureWeight" : "None",
+            "labelWeight" : "High",
+            "numLabelsOption" : "OneLabelPerName",
+            "lineLabelPosition" : {
+              "type" : "CIMStandardLineLabelPosition",
+              "above" : true,
+              "inLine" : true,
+              "parallel" : true
+            },
+            "lineLabelPriorities" : {
+              "type" : "CIMStandardLineLabelPriorities",
+              "aboveStart" : 3,
+              "aboveAlong" : 3,
+              "aboveEnd" : 3,
+              "centerStart" : 3,
+              "centerAlong" : 3,
+              "centerEnd" : 3,
+              "belowStart" : 3,
+              "belowAlong" : 3,
+              "belowEnd" : 3
+            },
+            "pointPlacementMethod" : "AroundPoint",
+            "pointPlacementPriorities" : {
+              "type" : "CIMStandardPointPlacementPriorities",
+              "aboveLeft" : 2,
+              "aboveCenter" : 2,
+              "aboveRight" : 1,
+              "centerLeft" : 3,
+              "centerRight" : 2,
+              "belowLeft" : 3,
+              "belowCenter" : 3,
+              "belowRight" : 2
+            },
+            "rotationType" : "Arithmetic",
+            "polygonPlacementMethod" : "AlwaysHorizontal"
+          },
+          "textSymbol" : {
+            "type" : "CIMSymbolReference",
+            "symbol" : {
+              "type" : "CIMTextSymbol",
+              "blockProgression" : "TTB",
+              "compatibilityMode" : true,
+              "depth3D" : 1,
+              "drawSoftHyphen" : true,
+              "extrapolateBaselines" : true,
+              "fontEffects" : "Normal",
+              "fontEncoding" : "Unicode",
+              "fontFamilyName" : "Arial",
+              "fontStyleName" : "Regular",
+              "fontType" : "Unspecified",
+              "haloSize" : 1,
+              "height" : 8,
+              "hinting" : "Default",
+              "horizontalAlignment" : "Center",
+              "kerning" : true,
+              "letterWidth" : 100,
+              "ligatures" : true,
+              "lineGapType" : "ExtraLeading",
+              "symbol" : {
+                "type" : "CIMPolygonSymbol",
+                "symbolLayers" : [
+                  {
+                    "type" : "CIMSolidFill",
+                    "enable" : true,
+                    "color" : {
+                      "type" : "CIMRGBColor",
+                      "colorSpace" : {
+                        "type" : "CIMICCColorSpace",
+                        "url" : "sRGB IEC61966-2.1"
+                      },
+                      "values" : [
+                        0,
+                        0,
+                        0,
+                        100
+                      ]
+                    }
+                  }
+                ],
+                "angleAlignment" : "Map"
+              },
+              "textCase" : "Normal",
+              "textDirection" : "LTR",
+              "verticalAlignment" : "Bottom",
+              "verticalGlyphOrientation" : "Right",
+              "wordSpacing" : 100,
+              "billboardMode3D" : "FaceNearPlane",
+              "verticalPositioning" : "Top"
+            },
+            "symbolName" : "Text"
+          },
+          "useCodedValue" : true,
+          "visibility" : true,
+          "iD" : -1
+        }
+      ],
+      "renderer" : {
+        "type" : "CIMUniqueValueRenderer",
+        "sampleSize" : 10000,
+        "defaultSymbolPatch" : "Default",
+        "fields" : [
+          "LABEL"
+        ],
+        "groups" : [
+          {
+            "type" : "CIMUniqueValueGroup",
+            "classes" : [
+              {
+                "type" : "CIMUniqueValueClass",
+                "label" : "RED BEDS",
+                "patch" : "Default",
+                "symbol" : {
+                  "type" : "CIMSymbolReference",
+                  "symbol" : {
+                    "type" : "CIMPolygonSymbol",
+                    "symbolLayers" : [
+                      {
+                        "type" : "CIMSolidStroke",
+                        "enable" : true,
+                        "colorLocked" : true,
+                        "capStyle" : "Butt",
+                        "joinStyle" : "Round",
+                        "lineStyle3D" : "Strip",
+                        "miterLimit" : 10,
+                        "width" : 0.10000000000000001,
+                        "height3D" : 1,
+                        "anchor3D" : "Center",
+                        "color" : {
+                          "type" : "CIMRGBColor",
+                          "colorSpace" : {
+                            "type" : "CIMICCColorSpace",
+                            "url" : "sRGB IEC61966-2.1"
+                          },
+                          "values" : [
+                            0,
+                            0,
+                            0,
+                            100
+                          ]
+                        }
+                      },
+                      {
+                        "type" : "CIMSolidFill",
+                        "enable" : true,
+                        "color" : {
+                          "type" : "CIMRGBColor",
+                          "colorSpace" : {
+                            "type" : "CIMICCColorSpace",
+                            "url" : "sRGB IEC61966-2.1"
+                          },
+                          "values" : [
+                            254,
+                            125,
+                            254,
+                            100
+                          ]
+                        }
+                      }
+                    ],
+                    "angleAlignment" : "Map"
+                  }
+                },
+                "values" : [
+                  {
+                    "type" : "CIMUniqueValue",
+                    "fieldValues" : [
+                      "RED BEDS"
+                    ]
+                  }
+                ],
+                "visible" : true
+              },
+              {
+                "type" : "CIMUniqueValueClass",
+                "label" : "SAGINAW FORMATION",
+                "patch" : "Default",
+                "symbol" : {
+                  "type" : "CIMSymbolReference",
+                  "symbol" : {
+                    "type" : "CIMPolygonSymbol",
+                    "symbolLayers" : [
+                      {
+                        "type" : "CIMSolidStroke",
+                        "enable" : true,
+                        "colorLocked" : true,
+                        "capStyle" : "Butt",
+                        "joinStyle" : "Round",
+                        "lineStyle3D" : "Strip",
+                        "miterLimit" : 10,
+                        "width" : 0.10000000000000001,
+                        "height3D" : 1,
+                        "anchor3D" : "Center",
+                        "color" : {
+                          "type" : "CIMRGBColor",
+                          "colorSpace" : {
+                            "type" : "CIMICCColorSpace",
+                            "url" : "sRGB IEC61966-2.1"
+                          },
+                          "values" : [
+                            0,
+                            0,
+                            0,
+                            100
+                          ]
+                        }
+                      },
+                      {
+                        "type" : "CIMSolidFill",
+                        "enable" : true,
+                        "color" : {
+                          "type" : "CIMRGBColor",
+                          "colorSpace" : {
+                            "type" : "CIMICCColorSpace",
+                            "url" : "sRGB IEC61966-2.1"
+                          },
+                          "values" : [
+                            254,
+                            250,
+                            194,
+                            100
+                          ]
+                        }
+                      }
+                    ],
+                    "angleAlignment" : "Map"
+                  }
+                },
+                "values" : [
+                  {
+                    "type" : "CIMUniqueValue",
+                    "fieldValues" : [
+                      "SAGINAW FORMATION"
+                    ]
+                  }
+                ],
+                "visible" : true
+              }
+            ]
+          }
+        ],
+        "isDefaultSymbolVisible" : true,
+        "polygonSymbolColorTarget" : "Fill"
+      },
+      "scaleSymbols" : true,
+      "snappable" : true
+    }
+  ],
+  "binaryReferences" : [
+    {
+      "type" : "CIMBinaryReference",
+      "uRI" : "CIMPATH=Metadata/e1a6a8a3506ec557b937b0a867deabb8.xml",
+      "data" : "<?xml version=\"1.0\"?>\r\n<metadata xml:lang=\"en\"><Esri><CreaDate>20261214</CreaDate><CreaTime>16434000</CreaTime><ArcGISFormat>1.0</ArcGISFormat><SyncOnce>TRUE</SyncOnce></Esri><dataIdInfo><idCitation><resTitle>Montcalm_BdrkGeo</resTitle></idCitation><idAbs>Montcalm_BdrkGeo</idAbs><idCredit></idCredit><idPurp></idPurp><resConst><Consts><useLimit></useLimit></Consts></resConst></dataIdInfo></metadata>\r\n"
+    }
+  ],
+  "rGBColorProfile" : "sRGB IEC61966-2.1",
+  "cMYKColorProfile" : "U.S. Web Coated (SWOP) v2",
+  "elevationSurfaceLayerDefinitions" : [
+    {
+      "type" : "CIMElevationSurfaceLayer",
+      "name" : "Ground",
+      "uRI" : "CIMPATH=Map/7356dd73a2cb4f11bebd7fef84b2d61b.json",
+      "sourceModifiedTime" : {
+        "type" : "TimeInstant"
+      },
+      "useSourceMetadata" : true,
+      "description" : "Ground",
+      "expanded" : true,
+      "layer3DProperties" : {
+        "type" : "CIM3DLayerProperties",
+        "castShadows" : true,
+        "isLayerLit" : true,
+        "layerFaceCulling" : "None",
+        "preloadTextureCutoffHigh" : 0.29999999999999999,
+        "preloadTextureCutoffLow" : 0.59999999999999998,
+        "textureCutoffHigh" : 0.29999999999999999,
+        "textureCutoffLow" : 0.59999999999999998,
+        "useCompressedTextures" : true,
+        "verticalExaggeration" : 1,
+        "exaggerationMode" : "ScaleZ",
+        "lighting" : "OneSideDataNormal",
+        "optimizeMarkerTransparency" : true
+      },
+      "layerType" : "Operational",
+      "showLegends" : false,
+      "visibility" : true,
+      "displayCacheType" : "Permanent",
+      "maxDisplayCacheAge" : 5,
+      "showPopups" : true,
+      "serviceLayerID" : -1,
+      "refreshRate" : -1,
+      "refreshRateUnit" : "esriTimeUnitsSeconds",
+      "blendingMode" : "Alpha",
+      "allowDrapingOnIntegratedMesh" : true,
+      "elevationMode" : "BaseGlobeSurface",
+      "verticalExaggeration" : 1,
+      "color" : {
+        "type" : "CIMRGBColor",
+        "values" : [
+          255,
+          255,
+          255,
+          100
+        ]
+      },
+      "surfaceTINShadingMode" : "Smooth"
+    }
+  ]
+}

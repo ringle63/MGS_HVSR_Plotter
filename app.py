@@ -1,4 +1,4 @@
-"""MGS HVSR Plotter 0.32. Run locally in PyCharm; no database writes."""
+"""MGS HVSR Plotter 0.34. Run locally in PyCharm; no database writes."""
 from pathlib import Path
 import time
 import json, base64, math
@@ -11,12 +11,13 @@ from plots import validate_y_limits, spectrum, cross_section, visible_section, C
 from station_metrics import comparison, export_comparison
 from spatial import select_section, corridor_geojson, preview, profile, profile_qa, COLORS
 from boreholes import load_borehole_sources, filter_stations, polygon
+from geology import load_geology_layer, preview_png as geology_preview_png, sample_station_geology, sample_line_geology
 # Resolve default data paths relative to the application, not the terminal working directory.
 ROOT = Path(__file__).resolve().parent
 # Configure Dash and load Leaflet from its CDN. Inline browser resources below bypass legacy asset discovery.
 app = Dash(
     __name__,
-    title='MGS HVSR Plotter v0.32',
+    title='MGS HVSR Plotter v0.34',
     include_assets_files=False,
     assets_folder=str(ROOT / '_unused_assets_v15'),
     external_scripts=['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'],
@@ -1646,23 +1647,49 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                         const item = document.createElement('div');
                         item.className = 'raster-key';
                         const label = document.createElement('strong');
-                        label.textContent = r.label + ' (' + r.units + ')';
-                        const ramp = document.createElement('div');
-                        ramp.className = 'raster-ramp';
-                        ramp.style.background = 'linear-gradient(to right,' + r.colors.map(c => 'rgb(' + c.join(',') + ')').join(',') + ')';
-                        const range = document.createElement('div');
-                        range.className = 'raster-range';
-                        for (const v of Array.from({
-                            length: 5
-                        }, (_, i) => r.range[0] + (r.range[1] - r.range[0]) * i / 4)) {
-                            const t = document.createElement('span');
-                            t.textContent = v.toFixed(1);
-                            range.append(t);
+                        label.textContent = r.label + (r.units ? ' (' + r.units + ')' : '');
+                        item.append(label);
+                        if (r.kind === 'categorical') {
+                            const wrap = document.createElement('div');
+                            wrap.style.display = 'grid';
+                            wrap.style.gridTemplateColumns = 'repeat(auto-fit,minmax(170px,1fr))';
+                            wrap.style.gap = '6px 12px';
+                            for (const entry of (r.legend || [])) {
+                                const row = document.createElement('div');
+                                row.style.display = 'flex';
+                                row.style.alignItems = 'center';
+                                row.style.gap = '6px';
+                                const sw = document.createElement('span');
+                                sw.style.display = 'inline-block';
+                                sw.style.width = '14px';
+                                sw.style.height = '14px';
+                                sw.style.border = '1px solid #666';
+                                sw.style.background = entry.color;
+                                const txt = document.createElement('span');
+                                txt.textContent = entry.label;
+                                row.append(sw, txt);
+                                wrap.append(row);
+                            }
+                            item.append(wrap);
+                            const note = document.createElement('small');
+                            note.textContent = 'Colors are taken from the provided ArcGIS layer file.';
+                            item.append(note);
+                        } else {
+                            const ramp = document.createElement('div');
+                            ramp.className = 'raster-ramp';
+                            ramp.style.background = 'linear-gradient(to right,' + r.colors.map(c => 'rgb(' + c.join(',') + ')').join(',') + ')';
+                            const range = document.createElement('div');
+                            range.className = 'raster-range';
+                            for (const v of Array.from({ length: 5 }, (_, i) => r.range[0] + (r.range[1] - r.range[0]) * i / 4)) {
+                                const t = document.createElement('span');
+                                t.textContent = v.toFixed(1);
+                                range.append(t);
+                            }
+                            item.append(ramp, range);
+                            const note = document.createElement('small');
+                            note.textContent = '2–98% display stretch · low/high end colors include clipped extremes · valid cells opaque.';
+                            item.append(note);
                         }
-                        item.append(label, ramp, range);
-                        const note = document.createElement('small');
-                        note.textContent = '2–98% display stretch · low/high end colors include clipped extremes · valid cells opaque.';
-                        item.append(note);
                         el.append(item);
                     }
                 };
@@ -1826,7 +1853,7 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
                         }
                     });
                 });
-                makeSelect('Raster layer', [['none', 'None'], ...Object.entries(s.overlays).map(([k, o]) => [k, o.meta.label])], s.activeRaster, key => {
+                makeSelect('Map layer', [['none', 'None'], ...Object.entries(s.overlays).map(([k, o]) => [k, o.meta.label])], s.activeRaster, key => {
                     s.activeRaster = key;
                     syncRaster();
                     window.dash_clientside.set_props('map-preferences', {
@@ -2004,12 +2031,19 @@ state = {
     'rasters': {},
     'previews': {},
     'rastermeta': {},
+    'geology': {},
+    'geologymeta': {},
+    'overlaymeta': {},
     'factor': 1,
     'profile_cache': None,
     'selection_cache': None,
     'original': None,
     'import_report': {}
 }
+
+def refresh_overlay_state():
+    # Merge numeric raster previews and categorical geology previews for the map.
+    state['overlaymeta'] = {**state.get('rastermeta', {}), **state.get('geologymeta', {})}
 
 # ============================================================================
 # REUSABLE UI COMPONENTS
@@ -2213,7 +2247,7 @@ app.layout = html.Div(
     [
         # Application title and version.
         html.H1('MGS HVSR Plotter'),
-        html.P('v0.32 • Geographic cross sections and exploratory calibration'),
+        html.P('v0.34 • Geographic cross sections, geology overlays, and exploratory calibration'),
         html.Div(
             [
                 # Project snapshots are JSON; source files remain on disk.
@@ -2266,6 +2300,7 @@ app.layout = html.Div(
                 ('map-selection-sync', None),
                 ('map-payload', None),
                 ('rasterrev', 0),
+                ('georev', 0),
                 ('picks', {}),
                 ('approvals', {}),
                 ('fit-result', None),
@@ -2313,6 +2348,25 @@ app.layout = html.Div(
             open=False
         ),
         html.Div(id='rasterstatus'),
+        html.Details(
+            [
+                html.Summary('Geology polygon sources — surficial and bedrock map units'),
+                html.P('Load a surficial geology shapefile plus .lyrx symbology, and a bedrock geology shapefile plus .lyrx symbology. These are displayed on the map as selectable overlays and are sampled to color the DEM / bedrock surfaces in cross section. Unknown areas plot dark gray.'),
+                html.Div(
+                    [
+                        field('Surficial geology shapefile (.shp or zipped shapefile path)', text('sg-shape', str(ROOT / 'Montcalm_SG_shapefile.zip'))),
+                        field('Surficial geology symbology (.lyrx)', text('sg-lyrx', str(ROOT / 'Montcalm_SG_Symbo.lyrx'))),
+                        field('Bedrock geology shapefile (.shp or zipped shapefile path)', text('bg-shape', str(ROOT / 'Montcalm_BG_shapefile.zip'))),
+                        field('Bedrock geology symbology (.lyrx)', text('bg-lyrx', str(ROOT / 'Montcalm_BG_Symbo.lyrx'))),
+                        html.Button('Load geology', id='loadgeology', n_clicks=0)
+                    ],
+                    className='paths'
+                )
+            ],
+            className='settings',
+            open=False
+        ),
+        html.Div(id='geologystatus'),
         html.Details([
             html.Summary('Borehole sources — locations and aggregated lithology'),
             html.P('Use complete Excel exports (.xls or .xlsx) for either or both databases. Wellogic requires its existing aggregate lithology column. Clear both paths to disable a source. Only linked valid intervals inside the AOI and corridor are plotted; source files are read-only.'),
@@ -2870,19 +2924,79 @@ def load_rasters(_, s, b, d, units, rev):
             }
         except Exception as e:
             issues.append(f'{kind}: {e}')
+    merged_previews = {k: v for k, v in state.get('previews', {}).items() if k not in state.get('rastermeta', {})}
+    merged_previews.update(previews)
     state.update(
         rasters=rasters,
-        previews=previews,
+        previews=merged_previews,
         rastermeta=meta,
         factor=3.280839895 if units == 'm' else 1,
         profile_cache=None
     )
+    refresh_overlay_state()
     return (
         rev + 1,
         f'{len(rasters)} raster(s) loaded. ' + (
-            ' | '.join(issues) if issues else 'Select a raster above the map.' if rasters else 'No rasters loaded; station reference bars only.'
+            ' | '.join(issues) if issues else 'Select a map layer above the map.' if rasters else 'No rasters loaded; station reference bars only.'
         )
     )
+
+# Load surficial and bedrock geology polygon overlays and color metadata from shapefiles
+# plus ArcGIS layer files. These are used both on the map and in lith-aware sections.
+@app.callback(
+    Output('georev', 'data'),
+    Output('geologystatus', 'children'),
+    Input('loadgeology', 'n_clicks'),
+    State('sg-shape', 'value'),
+    State('sg-lyrx', 'value'),
+    State('bg-shape', 'value'),
+    State('bg-lyrx', 'value'),
+    State('georev', 'data')
+)
+def load_geology(_, sg_shape, sg_lyrx, bg_shape, bg_lyrx, rev):
+    if state.get('db') is not None:
+        local_crs = state['db'].attrs['local_crs']
+    else:
+        local_crs = 'EPSG:3857'
+    geology = {}
+    gmeta = {}
+    gpreviews = {}
+    issues = []
+    version = str(time.time_ns())
+    for key, shape_path, lyrx_path, label in [
+        ('surficial', sg_shape, sg_lyrx, 'Surficial geology'),
+        ('bedrock', bg_shape, bg_lyrx, 'Bedrock geology')
+    ]:
+        if not shape_path or not lyrx_path:
+            continue
+        try:
+            layer = load_geology_layer(shape_path, lyrx_path, key, label, local_crs)
+            png, bounds, vr = geology_preview_png(layer)
+            geology[key] = layer
+            preview_key = f'geo_{key}'
+            gpreviews[preview_key] = png
+            gmeta[preview_key] = {
+                'url': f'/raster-preview/{preview_key}/{version}.png',
+                'bounds': bounds,
+                'range': vr,
+                'label': label,
+                'units': 'categorical',
+                'kind': 'categorical',
+                'legend': layer.legend
+            }
+        except Exception as e:
+            issues.append(f'{label}: {e}')
+    preserved = {k: v for k, v in state.get('previews', {}).items() if not str(k).startswith('geo_')}
+    preserved.update(gpreviews)
+    state.update(geology=geology, geologymeta=gmeta, previews=preserved, profile_cache=None)
+    refresh_overlay_state()
+    return (
+        rev + 1,
+        f'{len(geology)} geology layer(s) loaded. ' + (
+            ' | '.join(issues) if issues else 'Select a map layer above the map.' if geology else 'No geology layers loaded.'
+        )
+    )
+
 
 # Render the visible station order and accessible drag handles.
 @app.callback(
@@ -2958,6 +3072,7 @@ def inspect(data, _, cell, rows):
     Input('corridor', 'data'),
     Input('general', 'value'),
     Input('rasterrev', 'data'),
+    Input('georev', 'data'),
     Input('approvals', 'data'),
     Input('fit-result', 'data'),
     Input('custom-equation', 'value'),
@@ -2971,6 +3086,7 @@ def map_payload(
     w,
     ordered,
     rr,
+    gr,
     approved,
     result,
     custom,
@@ -2984,9 +3100,9 @@ def map_payload(
     except (ValueError, TypeError) as e:
         area, area_error = None, str(e)
     if area is None:
-        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=[], boreholes=[], revision=rev, rasters=state['rastermeta'], preferences=prefs or {}), area_error or 'Draw a mapping area (AOI) before selecting stations or drawing a transect.')
+        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=[], boreholes=[], revision=rev, rasters=state['overlaymeta'], preferences=prefs or {}), area_error or 'Draw a mapping area (AOI) before selecting stations or drawing a transect.')
     if full_db is None:
-        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=aoi, boreholes=[], revision=rev, rasters=state['rastermeta'], preferences=prefs or {}), 'Load HVSR data.')
+        return (dict(stations=[], general=[], all_ids=[], selected=[], corridor=None, path=[], aoi=aoi, boreholes=[], revision=rev, rasters=state['overlaymeta'], preferences=prefs or {}), 'Load HVSR data.')
     if not valid_corridor_km(w):
         return no_update, 'Invalid corridor width; keeping the displayed map.'
     db = scoped_db(full_db, aoi)
@@ -3023,7 +3139,7 @@ def map_payload(
             corridor=corridor_geojson(db, line, w),
             path=vertices,
             revision=rev,
-            rasters=state['rastermeta'],
+            rasters=state['overlaymeta'],
             preferences=prefs or {}
         ),
         f'{len(db)} HVSR stations in AOI; {len(holes)} displayed borehole locations; {len(sec)} selected stations • ' + (
@@ -3345,6 +3461,7 @@ def render_spectrum(rev, i, a, b, picks, sflags):
     Input('picks', 'data'),
     Input('spacing', 'value'),
     Input('rasterrev', 'data'),
+    Input('georev', 'data'),
     Input('fit-result', 'data'),
     Input('distance-units', 'value'),
     Input('bar-width', 'value'),
@@ -3369,6 +3486,7 @@ def render(
     picks,
     spacing,
     rr,
+    gr,
     result,
     distance_units,
     bar_width,
@@ -3397,6 +3515,8 @@ def render(
     subset = scoped_db(db, aoi)
     sec, line = cached_section(subset, vertices if area is not None else [], w, ordered, order_mode)
     prof = None
+    geology_profile = None
+    station_geology = {}
     err = ''
     spacing = spacing if line is not None else 'equal'
     # Sample the raster centerline only for true-distance sections with references enabled.
@@ -3409,6 +3529,13 @@ def render(
             err += profile_qa(prof, visible_section(sec, 'hide' in flags), flags)
         except Exception as e:
             err = f' Raster profile failed: {e}'
+    try:
+        if state.get('geology'):
+            station_geology = sample_station_geology(sec, state['geology'])
+            if line is not None and spacing == 'distance' and prof is not None:
+                geology_profile = sample_line_geology(line, prof['distance_km'], state['geology'], local_crs=db.attrs['local_crs'])
+    except Exception as e:
+        err += f' Geology sampling failed: {e}'
     active_calibration = live_calibration_ids(result, approved, custom)
     calibration_ids = set(calibration_wells(db).index)
     count = sum(j in curves and ('active' if j in active_calibration else 'inactive' if j in calibration_ids else 'normal') in flags
@@ -3489,7 +3616,8 @@ def render(
             borehole_labels='labels' in bh_flags, lithology_legend='legend' in bh_flags,
             calibration_ids=set(calibration_wells(db).index),
             layer_flags=flags,
-            section_revision=(rev, tuple(tuple(v) for v in (aoi or [])), tuple(tuple(v) for v in (vertices or [])), tuple(sec.index))
+            section_revision=(rev, tuple(tuple(v) for v in (aoi or [])), tuple(tuple(v) for v in (vertices or [])), tuple(sec.index)),
+            geology_profile=geology_profile, station_geology=station_geology
         ),
         f'{len(sec)} selected; {count} spectra shown (full usable frequency range). ' + (
             'Continuous profiles include exact transect vertices and station-projection positions. Open squares mark workbook station elevations; hover to compare loaded raster and centerline values.' if prof else 'Station reference bars; no continuous raster profile in this mode.' if spacing == 'equal' and bool({'dem','draft','well'} & flags) else 'No continuous raster profile displayed.'
@@ -3992,6 +4120,10 @@ PROJECT_FIELDS = [
     ('surface', 'value'),
     ('bedrock', 'value'),
     ('drift', 'value'),
+    ('sg-shape', 'value'),
+    ('sg-lyrx', 'value'),
+    ('bg-shape', 'value'),
+    ('bg-lyrx', 'value'),
     ('units', 'value'),
     ('path', 'data'),
     ('general', 'value'),
@@ -4042,7 +4174,7 @@ def save_project(_, *values):
     project['well_ids'] = [str(wells.index[n]) for n in values[-1] or [] if 0 <= n < len(wells)]
     project['schema_version'] = 1
     project['application'] = 'MGS HVSR Plotter'
-    project['version'] = '0.32'
+    project['version'] = '0.34'
     return dict(
         content=json.dumps(project, indent=2, allow_nan=False),
         filename='MGS_HVSR_project.json',
@@ -4056,6 +4188,8 @@ RESTORE_EXTRA = [
     ('welltable', 'selected_rows'),
     ('rasterrev', 'data'),
     ('rasterstatus', 'children'),
+    ('georev', 'data'),
+    ('geologystatus', 'children'),
     ('a-slider', 'value'),
     ('b-slider', 'value'),
     ('a-slider', 'max'),
@@ -4098,8 +4232,12 @@ def restore_project(contents, rev, rr):
         project.setdefault('bh-lith-path', default_workbook('BH_Lith', '.xls'))
         project.setdefault('well-loc-path', default_workbook('Wellogic_Loc'))
         project.setdefault('well-lith-path', default_workbook('Wellogic_Lith'))
+        project.setdefault('sg-shape', '')
+        project.setdefault('sg-lyrx', '')
+        project.setdefault('bg-shape', '')
+        project.setdefault('bg-lyrx', '')
         migrate_borehole_flags(project)
-        if project.get('version') not in ('0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32') and isinstance(project['bh-flags'], list) and 'paired' not in project['bh-flags']:
+        if project.get('version') not in ('0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32', '0.33', '0.34') and isinstance(project['bh-flags'], list) and 'paired' not in project['bh-flags']:
             project['bh-flags'].append('paired')
         project.setdefault('bh-width', 9)
         polygon(project['aoi'])
@@ -4119,10 +4257,10 @@ def restore_project(contents, rev, rr):
             '0.17',
             '0.18',
             '0.19',
-            '0.20', '0.21', '0.22', '0.23', '0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32'
+            '0.20', '0.21', '0.22', '0.23', '0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32', '0.33', '0.34'
         ) and isinstance(project.get('flags'), list) and ('horizon' not in project['flags']):
             project['flags'].append('horizon')
-        if project.get('version') not in ('0.23', '0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32') and isinstance(project.get('flags'), list):
+        if project.get('version') not in ('0.23', '0.24', '0.25', '0.26', '0.27', '0.28', '0.29', '0.30', '0.31', '0.32', '0.33', '0.34') and isinstance(project.get('flags'), list):
             old_flags = set(project['flags'])
             project['flags'] = sorted(expanded_layers(old_flags) | {'normal','active','inactive','baselines','database-peaks','interpreted-peaks','ties','legend'})
         if project['distance-units'] not in ('mi', 'ft') or not 0.05 <= float(project['bar-width']) <= 2:
@@ -4131,7 +4269,7 @@ def restore_project(contents, rev, rr):
         for k, _ in PROJECT_FIELDS:
             if k not in project:
                 raise ValueError('Missing project field: ' + k)
-        for k in ['dbpath', 'ascpath', 'surface', 'bedrock', 'drift', 'bh-loc-path', 'bh-lith-path', 'well-loc-path', 'well-lith-path']:
+        for k in ['dbpath', 'ascpath', 'surface', 'bedrock', 'drift', 'sg-shape', 'sg-lyrx', 'bg-shape', 'bg-lyrx', 'bh-loc-path', 'bh-lith-path', 'well-loc-path', 'well-lith-path']:
             if not isinstance(project[k], str):
                 raise ValueError('Invalid source path: ' + k)
         if project['units'] not in ('ft', 'm') or project['spacing'] not in ('equal', 'distance') or project[
@@ -4220,6 +4358,14 @@ def restore_project(contents, rev, rr):
             project['units'],
             rr or 0
         )
+        geo_rev, geo_msg = load_geology(
+            None,
+            project['sg-shape'],
+            project['sg-lyrx'],
+            project['bg-shape'],
+            project['bg-lyrx'],
+            0
+        )
         status = import_status(db, report)
         skipped = len(old_general) - len(project['general']) + len(saved_picks) - len(
             project['picks']
@@ -4236,6 +4382,8 @@ def restore_project(contents, rev, rr):
             selected,
             raster_rev,
             raster_msg,
+            geo_rev,
+            geo_msg,
             a,
             b,
             max(2000, math.ceil(a * 1.1 / 100) * 100),
@@ -4253,5 +4401,5 @@ def restore_project(contents, rev, rr):
 # Start the local Waitress server with eight worker threads.
 if __name__ == '__main__':
     from waitress import serve
-    print('MGS HVSR Plotter v0.32 — http://127.0.0.1:8050/ (Waitress WSGI)')
+    print('MGS HVSR Plotter v0.34 — http://127.0.0.1:8050/ (Waitress WSGI)')
     serve(app.server, host='127.0.0.1', port=8050, threads=8)

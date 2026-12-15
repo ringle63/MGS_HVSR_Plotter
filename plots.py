@@ -10,6 +10,88 @@ def base(fig,**kw):
     fig.update_layout(template='plotly_white',margin=dict(l=58,r=18,t=16,b=62),**kw)
     return fig
 
+UNKNOWN_GEOLOGY_COLOR = "#4d4d4d"
+UNKNOWN_GEOLOGY_LABEL = "Unknown"
+
+# A narrow charcoal casing increases contrast without changing unit colors.
+# Both traces share a legend group, so hiding a unit also hides its outline.
+SURFACE_LINE_WIDTH = 2.8
+SURFACE_OUTLINE_WIDTH = 4.4
+SURFACE_OUTLINE_COLOR = '#2f2f2f'
+
+def _add_outlined_surfaces(fig, traces):
+    """Draw casings first, then the real lines; only real lines own hover/click data."""
+    traces = list(traces)
+    for trace in traces:
+        trace.legendgroup = trace.legendgroup or 'surface:' + trace.name
+        trace.line.width = SURFACE_LINE_WIDTH
+        fig.add_trace(go.Scattergl(
+            x=trace.x, y=trace.y, mode='lines',
+            line=dict(color=SURFACE_OUTLINE_COLOR, width=SURFACE_OUTLINE_WIDTH,
+                      dash=trace.line.dash or 'solid'),
+            name=trace.name, legendgroup=trace.legendgroup,
+            showlegend=False, hoverinfo='skip', connectgaps=False))
+    for trace in traces:
+        fig.add_trace(trace)
+
+
+def _safe_geo(unit, label, color):
+    label = label or unit or UNKNOWN_GEOLOGY_LABEL
+    return (unit or UNKNOWN_GEOLOGY_LABEL, label, color or UNKNOWN_GEOLOGY_COLOR)
+
+def _categorical_segments(x, y, labels, colors):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    n = min(len(x), len(y), len(labels or []), len(colors or []))
+    for i in range(n - 1):
+        vals = [x[i], x[i + 1], y[i], y[i + 1]]
+        if not np.all(np.isfinite(vals)):
+            continue
+        yield i, [float(x[i]), float(x[i + 1])], [float(y[i]), float(y[i + 1])], labels[i], colors[i]
+
+def _add_categorical_line(fig, x, y, labels, colors, prefix, dash='solid', width=2.6):
+    # Group disjoint segments by unit instead of making a WebGL trace for
+    # every raster sampling interval. None separators preserve gaps.
+    groups = {}
+    for _, xs, ys, label, color in _categorical_segments(x, y, labels, colors):
+        _, label, color = _safe_geo(label, label, color)
+        xx, yy = groups.setdefault((label, color), ([], []))
+        if xx and xx[-1] == xs[0] and yy[-1] == ys[0]:
+            xx.append(xs[1]); yy.append(ys[1])
+        else:
+            if xx:
+                xx.append(None); yy.append(None)
+            xx.extend(xs); yy.extend(ys)
+    traces = []
+    for (label, color), (xx, yy) in groups.items():
+        traces.append(go.Scattergl(
+            x=xx, y=yy, mode='lines',
+            line=dict(color=color, width=width, dash=dash),
+            name=f"{prefix} — {label}",
+            hovertemplate=f"{prefix}<br>{escape(str(label))}<br>%{{y:.1f}}<extra></extra>",
+            connectgaps=False
+        ))
+    _add_outlined_surfaces(fig, traces)
+
+def _add_horizon_by_unit(fig, horizon, station_geology, prefix='HVSR interpreted bedrock'):
+    shown = set()
+    traces = []
+    for left, right in zip(horizon, horizon[1:]):
+        if left is None or right is None:
+            continue
+        info = station_geology.get(left[2], {}) if station_geology else {}
+        unit, label, color = _safe_geo(info.get('bedrock_unit'), info.get('bedrock_label'), info.get('bedrock_color'))
+        name = f"{prefix} — {label}"
+        traces.append(go.Scattergl(
+            x=[left[0], right[0]], y=[left[1], right[1]], mode='lines',
+            line=dict(color=color, width=2.6), name=name,
+            customdata=[[left[2], left[3], 'locate'], [right[2], right[3], 'locate']],
+            hovertemplate='%{customdata[0]}<br>Selected peak %{customdata[1]:.4f} Hz<br>' + label + '<br>%{y:.1f} ft<extra>HVSR interpretation</extra>',
+            showlegend=name not in shown, connectgaps=False
+        ))
+        shown.add(name)
+    _add_outlined_surfaces(fig, traces)
+
 def station_map(db,curves,section,start,end):
     fig=go.Figure()
     selected=set(section.index)
@@ -158,7 +240,8 @@ def add_borehole_sticks(fig, logs, factor, mode, width=9, labels=False, legend=T
 
 def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacing='distance',profile=None,show_candidates=False,continuous=False,labels=False,distance_units='mi',reference_width=.30,show_horizon=True,alignment="peak",active_calibration=None,y_min=None,y_max=None,
                   boreholes=None,borehole_width=9,borehole_labels=False,lithology_legend=True,
-                  calibration_ids=None,section_revision=None,layer_flags=None):
+                  calibration_ids=None,section_revision=None,layer_flags=None,
+                  geology_profile=None,station_geology=None):
     """Grouped traces reduce Plotly rendering overhead; all spectral samples remain pickable."""
     validate_y_limits(mode,y_min,y_max)
     fig=go.Figure();section=visible_section(section,hide);picks=picks or {};active_calibration=set(active_calibration or [])
@@ -196,8 +279,12 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
     scale=width*typical_gap;bar=reference_width*typical_gap
     def z(f,r):return f if mode=='frequency' else a*f**b if mode=='depth' else r.ELEVATION-a*f**b
     def reference(depth,r):return (depth/a)**(1/b) if mode=='frequency' and depth>0 else depth if mode=='depth' else r.ELEVATION-depth if mode=='elevation' else np.nan
-    def line_trace(x,y,name,color,dash='solid',**kw):
-        fig.add_trace(go.Scattergl(x=x,y=y,mode='lines',name=name,line=dict(color=color,width=2.4,dash=dash),**kw))
+    def line_trace(x,y,name,color,dash='solid',outlined=True,**kw):
+        trace = go.Scattergl(x=x,y=y,mode='lines',name=name,line=dict(color=color,width=2.4,dash=dash),**kw)
+        if outlined:
+            _add_outlined_surfaces(fig, [trace])
+        else:
+            fig.add_trace(trace)
     # Draw lithology first; all data lines use WebGL so their order is explicit.
     bh_labels = add_borehole_sticks(fig, boreholes, factor, mode, borehole_width,
                                    borehole_labels, lithology_legend) if boreholes else None
@@ -205,7 +292,7 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
     horizon=[];ties_x=[];ties_y=[]
     # Each group is one trace, with None separators preventing connections between stations.
     bx=[];by=[];trace_groups={k:([],[],[],[]) for k in ('normal','inactive','active')};bars={};markers={}
-    def markerbar(s,y,name,color,dash,i,depth,f,h,anchor=1):
+    def markerbar(s,y,name,color,dash,i,depth,f,h,anchor=1,outlined=True):
         if not np.isfinite(y):return
         left=s-bar;right=s+bar
         # Always include the trace's horizontal deflection at the reference depth, when in band.
@@ -214,7 +301,7 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
             if f[0]<=rf<=f[-1]:
                 hit=s+scale*(float(np.interp(rf,f,h))-anchor);pad=.025*typical_gap
                 left=min(left,hit-pad);right=max(right,hit+pad)
-        g=bars.setdefault((name,color,dash),([],[],[]));g[0].extend([left,right,None]);g[1].extend([y,y,None]);g[2].extend([i,i,None])
+        g=bars.setdefault((name,color,dash,outlined),([],[],[]));g[0].extend([left,right,None]);g[1].extend([y,y,None]);g[2].extend([i,i,None])
     def peak(i,freq,x,y,name,color,symbol,size):
         g=markers.setdefault((name,color,symbol,size),([],[],[]));g[0].append(x);g[1].append(y);g[2].append([i,float(freq),'pick'])
     for i,r in section.iterrows():
@@ -256,18 +343,21 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
                         peak(i,freq,s+scale*(np.interp(freq,f,h)-anchor),z(freq,r),name,color,symbol,9)
         if horizon_enabled:horizon.append(contact)
         if equal:
+            ginfo = (station_geology or {}).get(i, {})
+            surf_unit, surf_label, surf_color = _safe_geo(ginfo.get('surficial_unit'), ginfo.get('surficial_label'), ginfo.get('surficial_color'))
+            bed_unit, bed_label, bed_color = _safe_geo(ginfo.get('bedrock_unit'), ginfo.get('bedrock_label'), ginfo.get('bedrock_color'))
             if 'dem' in layers and mode=='elevation':
-                markerbar(s,r.ELEVATION,'DEM at station','#347e59','solid',i,0,f,h,anchor)
+                markerbar(s,r.ELEVATION,f'DEM / surficial geology — {surf_label}',surf_color,'solid',i,0,f,h,anchor)
             elif 'dem' in layers and mode=='depth':
-                markerbar(s,0,'Ground surface','#347e59','solid',i,0,f,h,anchor)
+                markerbar(s,0,f'Ground surface — {surf_label}',surf_color,'solid',i,0,f,h,anchor)
 
             d=r.ELEVATION-r.BedrockRaster_PredictedFt
             if 'draft' in layers and d>0:
                 markerbar(
                     s,
                     reference(d,r),
-                    'Draft bedrock at station' if mode!='frequency' else 'Draft raster depth → calculated Hz',
-                    '#c18a36',
+                    ('Draft bedrock — ' + bed_label) if mode!='frequency' else ('Draft raster depth → calculated Hz — ' + bed_label),
+                    bed_color,
                     'dash',
                     i,
                     d,
@@ -284,11 +374,13 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
             if show_horizon and mode in ('elevation','depth') and np.isfinite(selected) and selected>0:
                 interpreted_depth=float(a*selected**b)
                 if interpreted_depth>0:
+                    ginfo = (station_geology or {}).get(i, {})
+                    _, bed_label, bed_color = _safe_geo(ginfo.get('bedrock_unit'), ginfo.get('bedrock_label'), ginfo.get('bedrock_color'))
                     markerbar(
                         s,
                         reference(interpreted_depth,r),
-                        'HVSR interpreted bedrock at station',
-                        '#c03e3a',
+                        'HVSR interpreted bedrock — ' + bed_label,
+                        bed_color,
                         'solid',
                         i,
                         interpreted_depth,
@@ -297,7 +389,7 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
                         anchor,
                     )
         if 'well' in layers:
-            if r.DEPTH2BDRK>0:markerbar(s,reference(r.DEPTH2BDRK,r),'Well depth (elevation approximate)' if mode!='frequency' else 'Well depth → calculated Hz','#7555a4','dot',i,r.DEPTH2BDRK,f,h,anchor)
+            if r.DEPTH2BDRK>0:markerbar(s,reference(r.DEPTH2BDRK,r),'Well depth (elevation approximate)' if mode!='frequency' else 'Well depth → calculated Hz','#7555a4','dot',i,r.DEPTH2BDRK,f,h,anchor,outlined=False)
     if bx and 'baselines' in layers:fig.add_trace(go.Scattergl(x=bx,y=by,mode='lines',line=dict(color='#c9d4db',width=1),name='Station baselines',showlegend=False,hoverinfo='skip',connectgaps=False))
     styles={
         'normal': ('#2677ab','Mean H/V trace',1.6),
@@ -314,14 +406,31 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
     prof=profile if continuous and not equal else None
     if prof:
         x=np.asarray(prof['distance_km'])*factor;dem=prof.get('surface');bed=prof.get('bedrock');drift=prof.get('drift')
+        gp = geology_profile or {}
         if mode=='elevation':
-            if 'dem' in layers and dem is not None:line_trace(x,dem,'DEM raster profile','#347e59')
-            if 'draft' in layers and bed is not None:line_trace(x,bed,'Draft bedrock raster profile','#c18a36','dash')
+            if 'dem' in layers and dem is not None:
+                if gp.get('surficial_labels') and gp.get('surficial_colors'):
+                    _add_categorical_line(fig, x, dem, gp.get('surficial_labels'), gp.get('surficial_colors'), 'DEM / surficial geology')
+                else:
+                    line_trace(x,dem,'DEM raster profile','#347e59')
+            if 'draft' in layers and bed is not None:
+                if gp.get('bedrock_labels') and gp.get('bedrock_colors'):
+                    _add_categorical_line(fig, x, bed, gp.get('bedrock_labels'), gp.get('bedrock_colors'), 'Draft bedrock geology', dash='dash')
+                else:
+                    line_trace(x,bed,'Draft bedrock raster profile','#c18a36','dash')
         else:
             d=dem-bed if dem is not None and bed is not None else drift
             if 'draft' in layers and d is not None:
-                d=np.where(d>0,d,np.nan);line_trace(x,d if mode=='depth' else (d/a)**(1/b),'Draft raster depth' if mode=='depth' else 'Draft raster depth → calculated Hz','#c18a36','dash')
-            if 'dem' in layers and mode=='depth' and dem is not None:line_trace(x,np.where(np.isfinite(dem),0,np.nan),'Ground surface (zero depth)','#347e59')
+                d=np.where(d>0,d,np.nan)
+                if gp.get('bedrock_labels') and gp.get('bedrock_colors'):
+                    _add_categorical_line(fig, x, d if mode=='depth' else (d/a)**(1/b), gp.get('bedrock_labels'), gp.get('bedrock_colors'), 'Draft bedrock geology' if mode=='depth' else 'Draft bedrock geology → calculated Hz', dash='dash')
+                else:
+                    line_trace(x,d if mode=='depth' else (d/a)**(1/b),'Draft raster depth' if mode=='depth' else 'Draft raster depth → calculated Hz','#c18a36','dash')
+            if 'dem' in layers and mode=='depth' and dem is not None:
+                if gp.get('surficial_labels') and gp.get('surficial_colors'):
+                    _add_categorical_line(fig, x, np.where(np.isfinite(dem),0,np.nan), gp.get('surficial_labels'), gp.get('surficial_colors'), 'Ground surface', dash='solid')
+                else:
+                    line_trace(x,np.where(np.isfinite(dem),0,np.nan),'Ground surface (zero depth)','#347e59')
     # Geographic raster profiles and workbook station reference values are independent.
     # Plot the latter at the station BASELINE, not the deflected end of the spectrum.
     # Hover exposes both exact native raster samples, making stale input rasters or
@@ -355,14 +464,23 @@ def cross_section(section,curves,picks,a,b,mode,fmin,fmax,width,hide,refs,spacin
                 fig.add_trace(go.Scattergl(x=xs, y=ys, mode='markers', name=name,
                     marker=dict(color=color, size=8, symbol='square-open', line=dict(width=1.5)),
                     customdata=ids, text=hover, hovertemplate='%{text}<extra></extra>'))
-    for (name,color,dash),(xs,ys,ids) in bars.items():
-        fig.add_trace(go.Scattergl(x=xs,y=ys,mode='lines',line=dict(color=color,width=2.4,dash=dash),name=name,text=ids,customdata=[[i,None,'locate'] if i is not None else [None,None,None] for i in ids],hovertemplate='%{text}<br>'+name+'<br>%{y:.2f}<extra></extra>',connectgaps=False))
+    surface_bars = []
+    for (name,color,dash,outlined),(xs,ys,ids) in bars.items():
+        trace = go.Scattergl(x=xs,y=ys,mode='lines',line=dict(color=color,width=2.4,dash=dash),name=name,text=ids,customdata=[[i,None,'locate'] if i is not None else [None,None,None] for i in ids],hovertemplate='%{text}<br>'+name+'<br>%{y:.2f}<extra></extra>',connectgaps=False)
+        if outlined:
+            surface_bars.append(trace)
+        else:
+            fig.add_trace(trace)
+    _add_outlined_surfaces(fig, surface_bars)
     if horizon_enabled and any(p is not None for p in horizon):
         # Retain a break at an included station without a valid displayed pick.
         hx=[p[0] if p else None for p in horizon];hy=[p[1] if p else None for p in horizon]
         if any(p is not None and q is not None for p,q in zip(horizon,horizon[1:])):
-            line_trace(hx,hy,'HVSR interpreted bedrock','#c03e3a',connectgaps=False,customdata=[[p[2],p[3],'locate'] if p else [None,None,None] for p in horizon],hovertemplate='%{customdata[0]}<br>Selected peak %{customdata[1]:.4f} Hz<br>Calculated %{y:.1f} ft<extra>HVSR interpretation</extra>')
-        if ties_x:line_trace(ties_x,ties_y,'Peak-to-station guide','#c03e3a','dot',showlegend=False,hoverinfo='skip',connectgaps=False)
+            if station_geology:
+                _add_horizon_by_unit(fig, horizon, station_geology, prefix='HVSR interpreted bedrock')
+            else:
+                line_trace(hx,hy,'HVSR interpreted bedrock','#c03e3a',connectgaps=False,customdata=[[p[2],p[3],'locate'] if p else [None,None,None] for p in horizon],hovertemplate='%{customdata[0]}<br>Selected peak %{customdata[1]:.4f} Hz<br>Calculated %{y:.1f} ft<extra>HVSR interpretation</extra>')
+        if ties_x:line_trace(ties_x,ties_y,'Peak-to-station guide','#c03e3a','dot',outlined=False,showlegend=False,hoverinfo='skip',connectgaps=False)
     for (name,color,symbol,size),(xs,ys,cs) in markers.items():fig.add_trace(go.Scattergl(x=xs,y=ys,mode='markers',marker=dict(color=color,symbol=symbol,size=size),name=name,customdata=cs,hovertemplate='%{customdata[0]}<br>'+name+' %{customdata[1]:.3f} Hz<extra></extra>'))
     if bh_labels is not None:
         fig.add_trace(bh_labels)
